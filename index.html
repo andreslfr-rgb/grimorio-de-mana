@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Grimorio de Maná</title>
+<meta name="description" content="Simula la probabilidad de tener maná a tiempo en tu mazo de Commander.">
+<meta name="theme-color" content="#120d1c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Grimorio">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div class="sky" aria-hidden="true"></div>
+
+<header class="top">
+  <button class="brand" id="homeBtn" aria-label="Inicio">
+    <span class="sigil" aria-hidden="true"></span>
+    <span class="brand-text"><span class="brand-small">El</span> Grimorio de Maná</span>
+  </button>
+  <button class="install hidden" id="installBtn">Instalar</button>
+</header>
+
+<main>
+  <!-- ============================== IMPORT ============================== -->
+  <section id="viewImport" class="view">
+    <div class="intro">
+      <h1 class="title">¿Tendrás el maná a tiempo?</h1>
+      <p class="lead">Invoca tu mazo de Commander y el oráculo jugará miles de partidas en tu dispositivo para decirte qué tan seguido llegas a tu curva, cuándo baja tu comandante y cuántas tierras te conviene jugar.</p>
+    </div>
+
+    <div class="panel">
+      <div class="tabs" role="tablist">
+        <button role="tab" class="tab active" data-tab="text" aria-selected="true">Pegar lista</button>
+        <button role="tab" class="tab" data-tab="link" aria-selected="false">Link de Moxfield</button>
+      </div>
+
+      <div class="tabpane" data-pane="text">
+        <label class="field-label" for="deckText">Tu lista (Moxfield, ManaBox, Archidekt o texto simple)</label>
+        <textarea id="deckText" rows="9" spellcheck="false" placeholder="Commander&#10;1 Atraxa, Praetors' Voice&#10;&#10;Deck&#10;1 Sol Ring&#10;1 Arcane Signet&#10;1 Command Tower&#10;10 Forest&#10;..."></textarea>
+        <details class="howto">
+          <summary>¿Cómo copio mi lista?</summary>
+          <p><b>Moxfield:</b> abre tu mazo, toca <i>Más</i> (⋯) → <i>Exportar</i> → <i>Copiar texto plano</i> y pégalo aquí.</p>
+          <p><b>ManaBox:</b> abre el mazo, toca el menú (⋯) → <i>Exportar</i> o <i>Compartir</i> → <i>Texto</i> y copia.</p>
+          <p>Si tu lista no marca al comandante, lo detecto solo (una criatura legendaria) y lo puedes cambiar después.</p>
+        </details>
+      </div>
+
+      <div class="tabpane hidden" data-pane="link">
+        <label class="field-label" for="deckLink">Link de tu mazo en Moxfield</label>
+        <input id="deckLink" type="url" inputmode="url" placeholder="https://moxfield.com/decks/…">
+        <p class="hint">Moxfield a veces bloquea las lecturas desde otras apps. Si falla, copia el texto como se explica en <i>Pegar lista</i>.</p>
+      </div>
+
+      <label class="field-label" for="deckName">Nombre (opcional)</label>
+      <input id="deckName" type="text" placeholder="Mi mazo">
+
+      <button class="btn primary" id="importBtn"><span>Invocar mazo</span></button>
+      <p class="status" id="importStatus" role="status" aria-live="polite"></p>
+      <button class="btn ghost" id="demoBtn">Probar con un mazo genérico</button>
+    </div>
+
+    <div class="panel" id="savedPanel">
+      <h2 class="h2">Mazos guardados</h2>
+      <ul class="saved" id="savedList"></ul>
+      <p class="hint" id="savedEmpty">Aún no tienes mazos guardados. Se guardan en este dispositivo.</p>
+    </div>
+  </section>
+
+  <!-- ============================== DECK ============================== -->
+  <section id="viewDeck" class="view hidden">
+    <div class="hero" id="hero">
+      <div class="hero-art" id="heroArt"></div>
+      <div class="hero-body">
+        <p class="eyebrow">Comandante</p>
+        <h1 class="hero-name" id="heroName"></h1>
+        <div class="hero-meta">
+          <span class="orbs" id="heroOrbs"></span>
+          <span id="heroCmc"></span>
+        </div>
+        <label class="cmdr-pick hidden" id="cmdrPickWrap">Cambiar comandante
+          <select id="cmdrPick"></select>
+        </label>
+      </div>
+      <p class="credit" id="heroCredit"></p>
+    </div>
+
+    <div class="comp" id="composition"></div>
+
+    <div class="panel sliders">
+      <div class="panel-head">
+        <h2 class="h2">Ajustes del ritual</h2>
+        <button class="btn small ghost" id="resetBtn">Volver a mi mazo</button>
+      </div>
+      <p class="hint">Mueve los controles y compara contra tu mazo tal como está. Las cartas que agregas o quitas salen de tus hechizos, parejo en toda la curva.</p>
+      <div class="slider" data-key="lands">
+        <div class="slider-top"><label for="sLands">Tierras</label><output id="oLands"></output></div>
+        <input type="range" id="sLands" min="25" max="48" step="1">
+      </div>
+      <div class="slider" data-key="ramp">
+        <div class="slider-top"><label for="sRamp">Ramp</label><output id="oRamp"></output></div>
+        <input type="range" id="sRamp" min="0" max="24" step="1">
+      </div>
+      <div class="slider" data-key="draw">
+        <div class="slider-top"><label for="sDraw">Robo de cartas</label><output id="oDraw"></output></div>
+        <input type="range" id="sDraw" min="0" max="24" step="1">
+      </div>
+      <div class="slider" data-key="tapped">
+        <div class="slider-top"><label for="sTapped">Tierras que entran giradas</label><output id="oTapped"></output></div>
+        <input type="range" id="sTapped" min="0" max="40" step="1">
+      </div>
+      <div class="slider" data-key="cmd">
+        <div class="slider-top"><label for="sCmd">Coste del comandante</label><output id="oCmd"></output></div>
+        <input type="range" id="sCmd" min="1" max="10" step="1">
+      </div>
+      <div class="toggles">
+        <label class="check"><input type="checkbox" id="tColors"> <span>Simular colores</span></label>
+        <label class="check"><input type="checkbox" id="tPrecise"> <span>Alta precisión (más lento)</span></label>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+    <p class="status center" id="simStatus" role="status" aria-live="polite"></p>
+
+    <div class="panel">
+      <h2 class="h2">Maná a tiempo, turno por turno</h2>
+      <p class="hint">Probabilidad de tener al menos tanto maná como el número del turno (tierras, rocas y criaturas de maná listas para usar).</p>
+      <div class="legend" id="legendCurve"></div>
+      <div class="chart" id="chartCurve"></div>
+      <details class="table-toggle"><summary>Ver tabla</summary><div id="tableCurve"></div></details>
+    </div>
+
+    <div class="panel">
+      <h2 class="h2">¿Cuándo baja tu comandante?</h2>
+      <p class="hint">Probabilidad de haber lanzado a tu comandante a más tardar en cada turno.</p>
+      <div class="legend" id="legendCmdr"></div>
+      <div class="chart" id="chartCmdr"></div>
+      <details class="table-toggle"><summary>Ver tabla</summary><div id="tableCmdr"></div></details>
+    </div>
+
+    <div class="panel">
+      <h2 class="h2">¿Cuántas tierras?</h2>
+      <p class="hint"><b>Presión en mesa</b> según la cantidad de tierras, con el resto de tus ajustes fijo. Cada hechizo (y tu comandante) suma su coste por cada turno que lleva en juego hasta el turno 10, así que jugar temprano pesa más. Pocas tierras te dejan atascado; demasiadas te dejan sin nada que jugar.</p>
+      <div class="chart" id="chartSweep"></div>
+      <p class="status center" id="sweepStatus"></p>
+      <details class="table-toggle"><summary>Ver tabla</summary><div id="tableSweep"></div></details>
+    </div>
+
+    <div class="panel oracle">
+      <h2 class="h2">Consejos del oráculo</h2>
+      <ul class="tips" id="tips"></ul>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="h2">Tu biblioteca</h2>
+        <span class="hint" id="libCount"></span>
+      </div>
+      <p class="hint">Así clasifiqué cada carta. Si alguna está mal, cámbiala y la simulación se actualiza.</p>
+      <div id="cardGroups"></div>
+    </div>
+
+    <details class="panel about">
+      <summary class="h2">Cómo juega el oráculo</summary>
+      <p>Cada partida baraja tus 99 cartas, roba 7 y aplica el mulligan London con el primer mulligan gratis. Se queda una mano de 7 con 3 a 5 tierras, o 2 tierras más ramp o robo barato. Luego juega 12 turnos en solitario: roba, baja una tierra, lanza al comandante apenas puede, en los turnos 1 a 4 prioriza el ramp y después lanza el hechizo más caro que le alcance.</p>
+      <p>Las cartas se simplifican: las rocas cuestan 2 y dan 1, Sol Ring da 2, las criaturas de maná cuestan 1, los hechizos que buscan tierras cuestan 2 o 3. Los MDFC hechizo/tierra cuentan como tierra. Con <i>Simular colores</i> activo, cada hechizo pide maná de tus colores y cuentan las tierras que dan todos tus colores.</p>
+      <p>Es el simulador del proyecto <i>commander-land-sim</i> (licencia MIT), que da exactamente los mismos números que su versión en Python. Los datos de las cartas vienen de Scryfall. Las partidas se juegan en tu dispositivo y no se envía tu mazo a ningún servidor, salvo los nombres de las cartas a Scryfall.</p>
+      <p class="hint">Grimorio de Maná no está afiliado a Wizards of the Coast. Magic: The Gathering es marca de Wizards of the Coast. Imágenes de cartas vía Scryfall.</p>
+    </details>
+  </section>
+</main>
+
+<div class="tooltip hidden" id="tooltip" role="tooltip"></div>
+
+<script src="sim.js?v=1"></script>
+<script src="deck.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
