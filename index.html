@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Grimorio de Maná</title>
 <meta name="description" content="Simula la probabilidad de tener maná a tiempo en tu mazo de Commander.">
-<meta name="theme-color" content="#07060d">
+<meta name="theme-color" content="#060a14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-title" content="Grimorio">
 <link rel="preload" href="fonts/cinzel.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <!-- Icon set (original line icons) -->
@@ -53,13 +53,16 @@
   <symbol id="i-hand" viewBox="0 0 24 24"><rect x="2.5" y="8" width="8" height="12" rx="1.4" transform="rotate(-14 6.5 14)"/><rect x="8" y="5" width="8" height="12" rx="1.4"/><rect x="13.5" y="8" width="8" height="12" rx="1.4" transform="rotate(14 17.5 14)"/></symbol>
 </svg>
 
-<div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div class="sky" aria-hidden="true"><b class="horizon"></b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 
 <header class="top">
   <button class="brand" id="homeBtn" aria-label="Inicio">
     <span class="sigil" aria-hidden="true"><svg><use href="#i-sparkle"/></svg></span>
     <span class="brand-text">Grimorio de Maná</span>
   </button>
+  <nav class="topnav hidden" id="topnav" aria-label="Secciones">
+    <a href="#secAdjust" data-sec="secAdjust">Ajustes</a><a href="#secCharts" data-sec="secCharts">Gráficos</a><a href="#secOracle" data-sec="secOracle">Oráculo</a><a href="#secLibrary" data-sec="secLibrary">Cartas</a>
+  </nav>
   <button class="pill hidden" id="installBtn"><svg class="ic"><use href="#i-download"/></svg>Instalar</button>
 </header>
 
@@ -67,10 +70,20 @@
   <!-- ============================== IMPORT ============================== -->
   <section id="viewImport" class="view">
     <div class="splash">
-      <div class="rune" aria-hidden="true">
-        <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
-        <span class="orbit"><i class="orb W"></i><i class="orb U"></i><i class="orb B"></i><i class="orb R"></i><i class="orb G"></i></span>
-        <svg class="core"><use href="#i-sparkle"/></svg>
+      <div class="emblem" aria-hidden="true">
+        <svg viewBox="0 0 240 150">
+          <defs>
+            <linearGradient id="gWing" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#e9f8ff"/><stop offset=".55" stop-color="#7fd8ff" stop-opacity=".75"/><stop offset="1" stop-color="#2c9fd0" stop-opacity=".05"/></linearGradient>
+            <linearGradient id="gGem" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#9be6ff"/><stop offset="1" stop-color="#2c7fd0"/></linearGradient>
+            <radialGradient id="gHalo"><stop offset="0" stop-color="#bff0ff" stop-opacity=".55"/><stop offset="1" stop-color="#bff0ff" stop-opacity="0"/></radialGradient>
+          </defs>
+          <circle class="halo" cx="120" cy="72" r="58" fill="url(#gHalo)"/>
+          <ellipse class="ring" cx="120" cy="72" rx="44" ry="44" fill="none" stroke="#9be6ff" stroke-opacity=".5" stroke-dasharray="2 5"/>
+          <g class="wing wl" fill="url(#gWing)"><path style="--f:0" d="M116 66 Q67 31 16 24 Q75 57 116 74 Z"/><path style="--f:1" d="M116 67 Q64 44 10 44 Q72 66 116 75 Z"/><path style="--f:2" d="M116 68 Q65 58 12 66 Q73 76 116 76 Z"/><path style="--f:3" d="M116 69 Q70 72 22 88 Q78 86 116 77 Z"/><path style="--f:4" d="M116 70 Q78 84 38 106 Q86 94 116 78 Z"/><path style="--f:5" d="M116 71 Q88 94 58 120 Q96 100 116 79 Z"/></g>
+          <g class="wing wr" fill="url(#gWing)" transform="translate(240 0) scale(-1 1)"><path style="--f:0" d="M116 66 Q67 31 16 24 Q75 57 116 74 Z"/><path style="--f:1" d="M116 67 Q64 44 10 44 Q72 66 116 75 Z"/><path style="--f:2" d="M116 68 Q65 58 12 66 Q73 76 116 76 Z"/><path style="--f:3" d="M116 69 Q70 72 22 88 Q78 86 116 77 Z"/><path style="--f:4" d="M116 70 Q78 84 38 106 Q86 94 116 78 Z"/><path style="--f:5" d="M116 71 Q88 94 58 120 Q96 100 116 79 Z"/></g>
+          <path class="gem" d="M120 40 L136 72 L120 108 L104 72 Z" fill="url(#gGem)" stroke="#e9f8ff" stroke-width="1"/>
+          <path d="M104 72 H136 M120 40 L114 72 L120 108 L126 72 Z" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width=".8"/>
+        </svg>
       </div>
       <h1 class="title">¿Tendrás el maná a tiempo?</h1>
       <p class="lead">Invoca tu mazo de Commander. El oráculo juega miles de partidas en tu dispositivo y te dice si llegas a tu curva, cuándo baja tu comandante y cuántas tierras te conviene jugar.</p>
@@ -121,7 +134,7 @@
       <div class="hero-body">
         <div class="badge" title="Coste del comandante"><span id="heroCmc"></span></div>
         <div class="hero-text">
-          <p class="eyebrow"><svg class="ic"><use href="#i-crown"/></svg>Comandante</p>
+          <p class="eyebrow kicker"><svg class="ic"><use href="#i-crown"/></svg>Comandante</p>
           <h1 class="hero-name" id="heroName"></h1>
           <div class="hero-meta"><span class="orbs" id="heroOrbs"></span><span id="heroDeck"></span></div>
         </div>
@@ -226,8 +239,8 @@
 
 <div class="tooltip hidden" id="tooltip" role="tooltip"></div>
 
-<script src="sim.js?v=2"></script>
-<script src="deck.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="sim.js?v=3"></script>
+<script src="deck.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

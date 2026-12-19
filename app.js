@@ -43,6 +43,7 @@
     $("viewImport").classList.toggle("hidden", view !== "import");
     $("viewDeck").classList.toggle("hidden", view !== "deck");
     $("dock").classList.toggle("hidden", view !== "deck");
+    $("topnav").classList.toggle("hidden", view !== "deck");
     window.scrollTo(0, 0);
     if (view === "deck") reveal();
   }
@@ -187,7 +188,7 @@
   function renderHero() {
     var m = state.cur.model, c = m.commanderCards[0] || { name: "Sin comandante", cmc: 4, identity: "" };
     $("heroName").textContent = m.commanderCards.length ? m.commanderCards.map(function (x) { return x.name; }).join(" + ") : m.name;
-    var glow = "radial-gradient(circle at 70% 30%, #4b2a7a, #0d0b18 70%)";
+    var glow = "radial-gradient(circle at 70% 30%, #1d4f7a, #060a14 70%)";
     $("heroArt").style.backgroundImage = c.art ? 'url("' + c.art.replace(/"/g, "") + '"), ' + glow : glow;
     $("heroCredit").textContent = c.artist ? "Arte: " + c.artist : "";
     var s = base();
@@ -219,14 +220,14 @@
   function renderComposition() {
     var s = base(), box = $("composition");
     var stats = [
-      { i: "land", tone: "#7fc28a", n: s.lands, l: "Tierras", s: [s.tapped ? s.tapped + " giradas" : "", s.fetches ? s.fetches + " fetch" : ""].filter(Boolean).join(" · ") || "todas entran listas" },
-      { i: "ramp", tone: "#62d6e8", n: s.ramp, l: "Ramp", s: rampText(s.rampMix) },
-      { i: "draw", tone: "#8b7cf6", n: s.draw, l: "Robo", s: drawText(s.drawMix) },
-      { i: "spell", tone: "#e6b860", n: num(s.avg, 2), l: "Coste promedio", s: "sin contar tierras" }
+      { i: "land", tone: "#5fd39a", g: "Poco común", n: s.lands, l: "Tierras", s: [s.tapped ? s.tapped + " giradas" : "", s.fetches ? s.fetches + " fetch" : ""].filter(Boolean).join(" · ") || "todas entran listas" },
+      { i: "ramp", tone: "#4fb4ff", g: "Raro", n: s.ramp, l: "Ramp", s: rampText(s.rampMix) },
+      { i: "draw", tone: "#b57bff", g: "Épico", n: s.draw, l: "Robo", s: drawText(s.drawMix) },
+      { i: "spell", tone: "#f2c46b", g: "Legendario", n: num(s.avg, 2), l: "Coste promedio", s: "sin contar tierras" }
     ];
     var html = stats.map(function (c) {
       return '<div class="stat" style="--tone:' + c.tone + '"><div class="ico">' + icon(c.i) + '</div><div><div class="n">' + c.n +
-        '</div><div class="l">' + c.l + '</div><div class="s">' + esc(c.s) + "</div></div></div>";
+        '</div><div class="l">' + c.l + '</div><div class="s">' + esc(c.s) + '</div></div><span class="grade">' + c.g + "</span></div>";
     }).join("");
     var by = curveBy(), max = 1, k;
     for (k = 0; k <= 8; k++) max = Math.max(max, by[k] || 0);
@@ -340,7 +341,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=2");
+    var w = new Worker("worker.js?v=3");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -411,14 +412,14 @@
 
   // ================================================================ KPIs
   var KPI_DEFS = [
-    { id: "t4", i: "land", tone: "#7fc28a", ring: true, up: true, l: "Maná a tiempo en el turno 4", v: function (r) { return r.on_curve_by_turn[3]; } },
-    { id: "cmd", i: "crown", tone: "#e6b860", ring: true, up: true, l: function () { return "Comandante en mesa en el turno " + state.cur.adj.cmd; }, v: function (r) { return r.cmdr_on_time; } },
-    { id: "colors", i: "prism", tone: "#62d6e8", ring: true, up: true, l: "Todos tus colores en el turno 4", v: function (r) { return r.colors_by_t4; }, when: function (r) { return state.cur.colors && r.colors; } },
-    { id: "cturn", i: "hourglass", tone: "#e6b860", up: false, abs: 1, l: "Turno promedio del comandante", v: function (r) { return r.cmdr_turn; } },
-    { id: "pace", i: "flame", tone: "#f08a4b", up: true, abs: 1, l: "Presión en mesa, turnos 1 a 10", v: pace },
-    { id: "slow", i: "spell", tone: "#8b7cf6", ring: true, up: false, l: "Sin jugar hechizos en los turnos 1 a 4", v: function (r) { return r.no_spell_t1_t4; } },
-    { id: "stuck", i: "lock", tone: "#f06d62", ring: true, up: false, l: "Atascado con 2 tierras o menos en el turno 4", v: function (r) { return r.stuck_t4; } },
-    { id: "mull", i: "cycle", tone: "#b9b2c7", ring: true, up: false, l: "Partidas con mulligan", v: function (r) { return r.mull_any; } }
+    { id: "t4", i: "land", tone: "#6fd8ff", ring: true, up: true, l: "Maná a tiempo en el turno 4", v: function (r) { return r.on_curve_by_turn[3]; } },
+    { id: "cmd", i: "crown", tone: "#f2c46b", ring: true, up: true, l: function () { return "Comandante en mesa en el turno " + state.cur.adj.cmd; }, v: function (r) { return r.cmdr_on_time; } },
+    { id: "colors", i: "prism", tone: "#b57bff", ring: true, up: true, l: "Todos tus colores en el turno 4", v: function (r) { return r.colors_by_t4; }, when: function (r) { return state.cur.colors && r.colors; } },
+    { id: "cturn", i: "hourglass", tone: "#f2c46b", up: false, abs: 1, l: "Turno promedio del comandante", v: function (r) { return r.cmdr_turn; } },
+    { id: "pace", i: "flame", tone: "#6fd8ff", up: true, abs: 1, l: "Presión en mesa, turnos 1 a 10", v: pace },
+    { id: "slow", i: "spell", tone: "#b57bff", ring: true, up: false, l: "Sin jugar hechizos en los turnos 1 a 4", v: function (r) { return r.no_spell_t1_t4; } },
+    { id: "stuck", i: "lock", tone: "#ff6b7a", ring: true, up: false, l: "Atascado con 2 tierras o menos en el turno 4", v: function (r) { return r.stuck_t4; } },
+    { id: "mull", i: "cycle", tone: "#a9b8cc", ring: true, up: false, l: "Partidas con mulligan", v: function (r) { return r.mull_any; } }
   ];
   var C = 2 * Math.PI * 34;
   function renderKpis() {
@@ -504,7 +505,7 @@
       var i = Math.max(0, Math.min(n - 1, Math.round((sx - m.l) / (iw / (n - 1)))));
       cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
       dots.innerHTML = series.map(function (s) {
-        return '<circle cx="' + x(i) + '" cy="' + y(s.values[i]) + '" r="5.5" fill="' + s.color + '" stroke="#100d1d" stroke-width="2.5"/>';
+        return '<circle cx="' + x(i) + '" cy="' + y(s.values[i]) + '" r="5.5" fill="' + s.color + '" stroke="#0d1524" stroke-width="2.5"/>';
       }).join("");
       showTip("<b>Turno " + (i + 1) + "</b>" + series.map(function (s) {
         return '<div class="row"><i style="background:' + s.color + '"></i>' + esc(s.name) + "<span>" + pct(s.values[i], 1) + "</span></div>";
@@ -523,7 +524,7 @@
       "</tr></thead><tbody>" + rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table>";
   }
 
-  var COL_ORIG = "#9d8fd6", COL_ADJ = "#c9932e";
+  var COL_ORIG = "#c9932e", COL_ADJ = "#2c9fd0";
   function seriesFor(key) {
     var R = state.results;
     var s = [{ name: "Tu mazo", color: COL_ORIG, values: R.orig[key].slice(0, TURNS_SHOWN) }];
@@ -559,7 +560,7 @@
     var bw = iw / rows.length, gap = 4;
     var y = function (v) { return m.t + ih - (v - floor) / (top - floor) * ih; };
     var svg = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Presión en mesa según cantidad de tierras"><defs>' +
-      '<linearGradient id="sbBest" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe3a3"/><stop offset="1" stop-color="' + COL_ADJ + '"/></linearGradient></defs><g class="grid">';
+      '<linearGradient id="sbBest" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bff0ff"/><stop offset="1" stop-color="' + COL_ADJ + '"/></linearGradient></defs><g class="grid">';
     var step = Math.max(1, Math.ceil((top - floor) / 4)), g;
     for (g = floor; g <= top; g += step) svg += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(g) + '" y2="' + y(g) + '"/>';
     svg += '</g><g class="axis">';
@@ -572,8 +573,8 @@
       var rad = Math.min(5, w / 2);
       svg += '<path class="bar" data-i="' + i + '" style="animation-delay:' + (i * 35) + 'ms" fill="' + fill + '" fill-opacity="' + op + '" d="M' + x0 + " " + (yy + h) + "V" + (yy + rad) + "Q" + x0 + " " + yy + " " + (x0 + rad) + " " + yy +
         "H" + (x0 + w - rad) + "Q" + (x0 + w) + " " + yy + " " + (x0 + w) + " " + (yy + rad) + "V" + (yy + h) + 'Z"/>';
-      if (isCur) svg += '<rect x="' + (x0 - 1.5) + '" y="' + (yy - 1.5) + '" width="' + (w + 3) + '" height="' + (h + 1.5) + '" fill="none" stroke="#f3ecdc" stroke-width="1.5" stroke-dasharray="4 3" rx="5"/>';
-      svg += '<text x="' + (x0 + w / 2) + '" y="' + (H - m.b + 16) + '" text-anchor="middle" fill="' + (isCur ? "#f3ecdc" : "#7f7894") + '" font-family="Inter, sans-serif" font-size="11"' + (isCur ? ' font-weight="700"' : "") + ">" + r.lands + "</text>";
+      if (isCur) svg += '<rect x="' + (x0 - 1.5) + '" y="' + (yy - 1.5) + '" width="' + (w + 3) + '" height="' + (h + 1.5) + '" fill="none" stroke="#e6eef8" stroke-width="1.5" stroke-dasharray="4 3" rx="3"/>';
+      svg += '<text x="' + (x0 + w / 2) + '" y="' + (H - m.b + 16) + '" text-anchor="middle" fill="' + (isCur ? "#e6eef8" : "#71819a") + '" font-family="Inter, sans-serif" font-size="11"' + (isCur ? ' font-weight="700"' : "") + ">" + r.lands + "</text>";
       if (isBest) svg += '<text class="barlabel best" x="' + (x0 + w / 2) + '" y="' + (yy - 8) + '">★ Óptimo</text>';
       else if (isCur) svg += '<text class="barlabel" x="' + (x0 + w / 2) + '" y="' + (yy - 8) + '">Actual</text>';
     });
@@ -597,10 +598,10 @@
 
   // ================================================================ tips
   var LEVEL = {
-    good: { tone: "#5fd08a", tag: "Bien" },
-    warn: { tone: "#f0b545", tag: "Ojo" },
-    bad: { tone: "#f06d62", tag: "Clave" },
-    info: { tone: "#8b7cf6", tag: "Dato" }
+    good: { tone: "#59d6a0", tag: "Bien" },
+    warn: { tone: "#f2b84b", tag: "Ojo" },
+    bad: { tone: "#ff6b7a", tag: "Clave" },
+    info: { tone: "#6fd8ff", tag: "Dato" }
   };
   function renderTips() {
     var R = state.results; if (!R) return;
@@ -737,7 +738,7 @@
   }
 
   // ================================================================ dock
-  var dockLinks = Array.prototype.slice.call(document.querySelectorAll("#dock a"));
+  var dockLinks = Array.prototype.slice.call(document.querySelectorAll("#dock a, #topnav a"));
   dockLinks.forEach(function (a) {
     a.addEventListener("click", function (e) {
       e.preventDefault();
