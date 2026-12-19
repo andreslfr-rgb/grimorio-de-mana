@@ -140,15 +140,19 @@
 
   var LAND = 0, SPELL = 1, SOL = 2, ROCK = 3, DORK = 4, GROWTH = 5, CULT = 6,
       CANTRIP = 7, DRAW2 = 8, DRAW3 = 9, ENGINE = 10, VALUE = 11,
-      TAPLAND_K = 12, FETCH_K = 13;   // tapped lands and fetchlands (only the color engine plays these)
+      TAPLAND_K = 12, FETCH_K = 13,   // tapped lands and fetchlands (only the color engine plays these)
+      WHEEL = 14;                     // added (Grimorio): "each player discards their hand, then draws seven"
   var NAMES = ["land", "spell", "sol", "rock", "dork", "growth", "cultivate",
-               "cantrip", "draw2", "draw3", "engine", "value"];
+               "cantrip", "draw2", "draw3", "engine", "value", "", "", "wheel"];
   var RAMP = [SOL, DORK, ROCK, GROWTH, CULT];
   var DRAWS = [CANTRIP, DRAW2, DRAW3, ENGINE, VALUE];
   var DRAW_SPELLS = [CANTRIP, DRAW2, DRAW3];
   var COST = {}; COST[SOL] = 1; COST[DORK] = 1; COST[ROCK] = 2; COST[GROWTH] = 2;
   COST[CULT] = 3; COST[CANTRIP] = 1; COST[DRAW2] = 2; COST[DRAW3] = 4;
-  COST[ENGINE] = 3; COST[VALUE] = 2;
+  COST[ENGINE] = 3; COST[VALUE] = 2; COST[WHEEL] = 3;
+  // Wheels (added): cast once the hand is down to WHEEL_GAS nonland cards or
+  // fewer, from turn WHEEL_FROM on, after everything else you can cast.
+  var WHEEL_GAS = 2, WHEEL_FROM = 3, WHEEL_DRAW = 7;
   var CARDS = {}; CARDS[CANTRIP] = 1; CARDS[DRAW2] = 2; CARDS[DRAW3] = 3; CARDS[VALUE] = 1;
   var TURNS = 12, RAMP_FIRST_UNTIL = 4, HAND_LIMIT = 7;
 
@@ -347,7 +351,7 @@
     lib = lib.slice();
     var st = { pos: 0, lands: 0, rocks: 0, dorksReady: 0, dorksNew: 0, engines: 0,
                enginesNew: 0, cmdr: null, spent: 0, other: 0, wasted: 0, drawn: 0,
-               discards: 0, missed: 0, played: false, avail: 0, t: 0, cast: 0 };
+               discards: 0, missed: 0, played: false, avail: 0, t: 0, cast: 0, wheels: 0 };
     var out = { lands: [], mana: [], spent: [], wasted: [], drawn: [], gas: [],
                 discards: [], missed: [], empty: [], cast: [], idle: [], dead: [] };
 
@@ -455,6 +459,17 @@
       return true;
     }
     function needCards() { return !st.played || !castableSpells().length; }
+    function tryWheel() {
+      var c = card(WHEEL, COST[WHEEL]);
+      if (st.t < WHEEL_FROM || hand.indexOf(c) < 0 || !canPay(COST[WHEEL])) return false;
+      var gas = 0;
+      for (var i = 0; i < hand.length; i++) if (kindOf(hand[i]) !== LAND && hand[i] !== c) gas++;
+      if (gas > WHEEL_GAS) return false;
+      pay(c); st.other += COST[WHEEL]; st.wheels++;
+      st.discards += hand.length; hand.length = 0;
+      draw(WHEEL_DRAW); landDrop();
+      return true;
+    }
 
     for (var t = 1; t <= turns; t++) {
       st.t = t;
@@ -476,6 +491,7 @@
         if (trySpell()) continue;
         if (tryDrawSpell()) continue;
         if ((!early && tryRamp()) || tryEngine()) continue;
+        if (tryWheel()) continue;
         break;
       }
 
@@ -512,6 +528,7 @@
       out.cast.push(st.cast);
     }
     out.cmdrTurn = st.cmdr || turns + 1;
+    out.wheels = st.wheels;
     return out;
   }
 
@@ -572,6 +589,7 @@
       if (r.lands[t] >= t + 1) this.landDrops[t]++;
     }
     if (mulls > 0) this.mullAny++;
+    a("wheels", r.wheels || 0);
     this.cmdrHist[r.cmdrTurn]++;
   };
   Tally.prototype.result = function () {
@@ -607,7 +625,7 @@
     // ({sol: 1, rock: 4, ...}) and opts.curve the spell curve ({mv: count}),
     // for a real imported deck instead of the typical mixes.
     var ramp = opts.rampMix ? namedMix(RAMP, opts.rampMix) : rampMix(opts.ramp);
-    var draw = opts.drawMix ? namedMix(DRAWS, opts.drawMix) : drawMix(opts.draw);
+    var draw = opts.drawMix ? namedMix(opts.drawMix.wheel ? DRAWS.concat([WHEEL]) : DRAWS, opts.drawMix) : drawMix(opts.draw);
     var avg = opts.avg == null ? null : opts.avg;
     var seed = opts.seed == null ? 1 : opts.seed;
     var rng = new PyRandom(seed), search = new PyRandom(seed + SEARCH_SEED);
@@ -668,6 +686,7 @@
   KIND_NAME[SPELL] = "spell"; KIND_NAME[SOL] = "sol"; KIND_NAME[ROCK] = "rock"; KIND_NAME[DORK] = "dork";
   KIND_NAME[GROWTH] = "growth"; KIND_NAME[CULT] = "cultivate"; KIND_NAME[CANTRIP] = "cantrip";
   KIND_NAME[DRAW2] = "draw2"; KIND_NAME[DRAW3] = "draw3"; KIND_NAME[ENGINE] = "engine"; KIND_NAME[VALUE] = "value";
+  KIND_NAME[WHEEL] = "wheel";
   var C_COST = { sol: 1, dork: 1, rock: 2, growth: 2, cultivate: 3, cantrip: 1, draw2: 2, draw3: 4, engine: 3, value: 2 };
   var C_CARDS = { cantrip: 1, draw2: 2, draw3: 3, value: 1 };
   var C_RAMP = ["sol", "dork", "rock", "growth", "cultivate"];
@@ -780,7 +799,7 @@
       var k = kindOf(c), name = KIND_NAME[k];
       if (k === SOL || k === ROCK) out.push(cc(name, mvOf(c), ""));
       else if (k === DORK || k === GROWTH || k === CULT) out.push(cc(name, mvOf(c), rampColor));
-      else if (DRAWS.indexOf(k) >= 0) out.push(cc(name, mvOf(c), drawColor));
+      else if (DRAWS.indexOf(k) >= 0 || k === WHEEL) out.push(cc(name, mvOf(c), drawColor));
     });
     if (out.length !== deck.length) throw new Error("lost a card");
     return out;
@@ -847,7 +866,7 @@
     var perm = [], pool = [], newDorks = [];
     var st = { pos: 0, cmdr: null, spent: 0, other: 0, wasted: 0, drawn: 0, discards: 0,
                missed: 0, played: false, t: 0, cast: 0, engines: 0, enginesNew: 0,
-               thinned: 0, manaNow: 0, lands: 0, colorsTurn: null };
+               thinned: 0, manaNow: 0, lands: 0, colorsTurn: null, wheels: 0 };
     var out = { lands: [], mana: [], spent: [], wasted: [], drawn: [], gas: [], discards: [],
                 missed: [], empty: [], cast: [], idle: [], dead: [], allColors: [], stuck: [] };
     var cmdrNeed = cmdrColors;
@@ -987,6 +1006,17 @@
       return true;
     }
     function needCards() { return !st.played || !castable().length; }
+    function tryWheel() {
+      if (st.t < WHEEL_FROM) return false;
+      var c = first("wheel");
+      if (c === null) return false;
+      var gas = hand.filter(function (x) { return !isLand(x) && x !== c; }).length;
+      if (gas > WHEEL_GAS) return false;
+      pay(c); st.other += c.mv; st.wheels++;
+      st.discards += hand.length; hand.length = 0;
+      draw(WHEEL_DRAW); landDrop();
+      return true;
+    }
 
     var early;
     function runTurn(tapped) {
@@ -999,6 +1029,7 @@
         if (trySpell()) continue;
         if (tryDrawSpell()) continue;
         if ((!early && tryRamp()) || tryEngine()) continue;
+        if (tryWheel()) continue;
         break;
       }
       return st.spent + st.other;
@@ -1073,6 +1104,7 @@
     }
     out.cmdrTurn = st.cmdr || turns + 1;
     out.colorsTurn = st.colorsTurn || turns + 1;
+    out.wheels = st.wheels;
     return out;
   }
 

@@ -1,8 +1,8 @@
 /* Offline support: keep the app's own files, fetch fresh when online. */
-var CACHE = "grimorio-v1";
-var FILES = ["./", "index.html", "style.css?v=1", "sim.js?v=1", "deck.js?v=1", "app.js?v=1", "worker.js?v=1",
+var CACHE = "grimorio-v2";
+var FILES = ["./", "index.html", "style.css?v=2", "sim.js?v=2", "deck.js?v=2", "app.js?v=2", "worker.js?v=2",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-180.png",
-  "fonts/cinzel.woff2", "fonts/cormorant.woff2", "fonts/cormorant-italic.woff2"];
+  "fonts/cinzel.woff2", "fonts/inter.woff2"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

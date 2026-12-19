@@ -22,11 +22,12 @@
     draw3:     { label: "Roba 3+",                group: "draw" },
     engine:    { label: "Motor de robo",          group: "draw" },
     value:     { label: "Criatura que roba",      group: "draw" },
+    wheel:     { label: "Wheel (descarta y roba 7)", group: "draw" },
     spell:     { label: "Hechizo",                group: "spells" }
   };
   var LAND_KINDS = ["land", "tapland", "fetch"];
   var RAMP_KINDS = ["sol", "dork", "rock", "growth", "cultivate"];
-  var DRAW_KINDS = ["cantrip", "draw2", "draw3", "engine", "value"];
+  var DRAW_KINDS = ["cantrip", "draw2", "draw3", "engine", "value", "wheel"];
 
   // ------------------------------------------------------------ parsing
   var SECTION = /^(?:\/\/\s*)?(commanders?|comandantes?|commander zone|deck|mainboard|main|maindeck|companion|sideboard|maybeboard|considering|tokens?|about|name\s.*)\s*:?\s*(?:\(\d+\))?$/i;
@@ -227,6 +228,12 @@
         return mv <= 4 ? { kind: "cultivate", mv: 3 } : { kind: "spell", mv: mv };
       return { kind: "growth", mv: 2 };
     }
+    // Wheels: everyone throws away (or shuffles away) their hand and draws a
+    // new one (Wheel of Fortune, Windfall, Timetwister, Echo of Eons...).
+    if (/each player (?:discards|shuffles|puts)[^.]*\bhand\b[^.]*(?:\.|,)?\s*(?:then )?(?:each player )?draws?/i.test(all) ||
+        /each player discards (?:their|his or her) hand/i.test(all) ||
+        /discards? (?:their|his or her|your) hand,? (?:and|then) draws? seven/i.test(all))
+      return { kind: "wheel", mv: 3 };
     var n = drawCount(text);
     var instantSorc = /\b(Instant|Sorcery)\b/.test(type);
     if (instantSorc && n && mv <= 5) {
@@ -322,7 +329,7 @@
   /* Model -> counts the simulator needs. */
   function summarize(model) {
     var s = { colors: deckColors(model), lands: 0, tapped: 0, fetches: 0, rampMix: {}, drawMix: {}, curve: {}, ramp: 0, draw: 0,
-              spells: 0, allColorLands: 0, total: 0, mvSum: 0, nonland: 0 };
+              spells: 0, allColorLands: 0, total: 0, mvSum: 0, nonland: 0, cheap: 0, top: 0 };
     RAMP_KINDS.forEach(function (k) { s.rampMix[k] = 0; });
     DRAW_KINDS.forEach(function (k) { s.drawMix[k] = 0; });
     model.cards.forEach(function (x) {
@@ -336,6 +343,8 @@
       }
       s.nonland += x.qty;
       s.mvSum += x.qty * x.cmc;
+      if (x.cmc <= 2) s.cheap += x.qty;
+      if (x.cmc >= 6) s.top += x.qty;
       if (RAMP_KINDS.indexOf(x.kind) >= 0) { s.rampMix[x.kind] += x.qty; s.ramp += x.qty; }
       else if (DRAW_KINDS.indexOf(x.kind) >= 0) { s.drawMix[x.kind] += x.qty; s.draw += x.qty; }
       else { var mv = Math.max(1, Math.min(8, x.mv)); s.curve[mv] = (s.curve[mv] || 0) + x.qty; s.spells += x.qty; }
