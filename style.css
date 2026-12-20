@@ -715,3 +715,15 @@ table.data th { color: var(--ink-2); font-weight: 600; letter-spacing: .04em; }
   .print-foot { margin-top: 18px; text-align: center; font-size: 10px; color: var(--ink-3); letter-spacing: .08em; }
   select { appearance: none; -webkit-appearance: none; background: none !important; border: 0 !important; padding: 0 !important; color: var(--ink-2, #b9c6d6); }
 }
+
+/* PDF export (made on the device, see app.js): same content as print */
+.exporting #secAdjust, .exporting .simbar, .exporting .cmdr-pick, .exporting .pdfrow, .exporting details.table-toggle,
+.exporting #applyRec, .exporting .pxrow, .exporting .panel-head .pill { display: none !important; }
+.exporting .print-only { display: block; }
+.exporting .print-foot { margin: 6px 0 0; text-align: center; font-size: 11px; color: var(--ink-3); letter-spacing: .08em; }
+.exporting *, .exporting *::before, .exporting *::after { animation: none !important; transition: none !important; }
+.exporting .reveal { opacity: 1 !important; transform: none !important; }
+.exporting .chart .series path.line { stroke-dashoffset: 0 !important; }
+.exporting .chart .series path.area { opacity: 1 !important; }
+.exporting .panel, .exporting .hero, .exporting .kpi { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.exporting details.about > summary { list-style: none; }

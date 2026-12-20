@@ -363,7 +363,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=13");
+    var w = new Worker("worker.js?v=15");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -1025,9 +1025,10 @@
   document.addEventListener("scroll", spy, { passive: true });
 
   // ================================================================ PDF
-  // The PDF is the page itself, printed with the print styles in style.css
-  // (the phone's print screen offers "Save as PDF"). The button waits until
-  // the simulation, the land chart and the deck advice have all finished.
+  // The PDF is made on the phone: each block of the page becomes a picture
+  // (html-to-image) and they are stacked on one long page (jsPDF), so there
+  // are no page breaks. The button waits until the simulation, the land
+  // chart and the deck advice have all finished.
   function pdfReady() {
     if ($("viewDeck").classList.contains("hidden")) return false;
     if ($("simBar").classList.contains("busy")) return false;
@@ -1039,28 +1040,126 @@
   }
   setInterval(function () {
     var ok = pdfReady(), b = $("pdfBtn");
-    if (b.disabled === !ok) return;
+    if (pdfBusy || b.disabled === !ok) return;
     b.disabled = !ok;
     $("pdfLabel").textContent = ok ? L("Descargar grimorio en PDF") : L("Preparando el PDF…");
   }, 700);
+  function loadScript(src) {
+    return new Promise(function (ok, bad) {
+      var sc = document.createElement("script");
+      sc.src = src; sc.onload = ok; sc.onerror = function () { bad(new Error("no pude cargar " + src)); };
+      document.head.appendChild(sc);
+    });
+  }
+  var pdfLibs = null;
+  function loadPdfLibs() {
+    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=15"), loadScript("vendor/jspdf.umd.min.js?v=15")])
+      .catch(function (e) { pdfLibs = null; throw e; });
+    return pdfLibs;
+  }
+  // html-to-image copies the page into a separate picture where the site's
+  // CSS and the icon sheet are not available to SVG drawings. Before taking
+  // the pictures, write each SVG part's look into its own style and copy the
+  // icons in; afterwards put everything back.
+  var SVG_PROPS = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity", "stroke-dasharray", "stroke-dashoffset",
+    "stroke-linecap", "stroke-linejoin", "opacity", "font-family", "font-size", "font-weight", "letter-spacing", "text-anchor",
+    "dominant-baseline", "transform", "transform-origin", "filter", "display", "visibility"];
+  function freezeSvgs(root) {
+    var undo = [];
+    root.querySelectorAll("svg use").forEach(function (u) {
+      var ref = (u.getAttribute("href") || u.getAttribute("xlink:href") || "").replace(/^#/, "");
+      var sym = ref && document.getElementById(ref);
+      if (!sym) return;
+      var svg = u.ownerSVGElement, g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      Array.prototype.forEach.call(sym.childNodes, function (c) { g.appendChild(c.cloneNode(true)); });
+      var hadVB = svg.hasAttribute("viewBox");
+      if (!hadVB && sym.getAttribute("viewBox")) svg.setAttribute("viewBox", sym.getAttribute("viewBox"));
+      u.parentNode.replaceChild(g, u);
+      undo.push(function () { g.parentNode.replaceChild(u, g); if (!hadVB) svg.removeAttribute("viewBox"); });
+    });
+    root.querySelectorAll("svg, svg *").forEach(function (el) {
+      if (el.tagName === "defs" || el.closest("defs")) return;
+      var cs = getComputedStyle(el), old = el.getAttribute("style");
+      var css = SVG_PROPS.map(function (k) {
+        var v = cs.getPropertyValue(k);
+        if (!v) return "";
+        v = v.replace(/url\("?[^#"]*#([^")]+)"?\)/g, "url(#$1)");
+        return k + ":" + v;
+      }).filter(Boolean).join(";");
+      el.setAttribute("style", css + (old ? ";" + old : ""));
+      undo.push(function () { if (old == null) el.removeAttribute("style"); else el.setAttribute("style", old); });
+    });
+    return function () { undo.reverse().forEach(function (f) { f(); }); };
+  }
+  var pdfBusy = false;
   $("pdfBtn").addEventListener("click", function () {
-    if (!pdfReady()) return;
-    var title = document.title;
+    if (!pdfReady() || pdfBusy) return;
+    pdfBusy = true;
+    var b = $("pdfBtn");
+    b.disabled = true;
+    $("pdfLabel").textContent = L("Creando el PDF…");
     var who = $("heroName").textContent.trim();
-    var d = new Date();
-    $("printFoot").textContent = L("Grimorio de Maná") + " · " + d.toLocaleDateString(L("es-CL")) + " · andreslfr-rgb.github.io/grimorio-de-mana";
-    document.title = L("Grimorio") + " - " + who;
+    $("printFoot").textContent = "Grimorio de Maná · " + new Date().toLocaleDateString(L("es-CL")) + " · andreslfr-rgb.github.io/grimorio-de-mana";
     var opened = [];
     document.querySelectorAll("#viewDeck details.about:not([open]), #cardGroups details:not([open])").forEach(function (x) { x.open = true; opened.push(x); });
-    document.documentElement.classList.add("printing");
-    function done() {
-      document.title = title;
+    document.documentElement.classList.add("exporting");
+    var BG = "#060a14", GAP = 14, PAD = 14;
+    var thaw = function () {};
+    loadPdfLibs().then(function () {
+      thaw = freezeSvgs($("viewDeck"));
+      // One picture per block, so a phone never has to hold one giant image.
+      var blocks = Array.prototype.filter.call($("viewDeck").children, function (el) {
+        return el.offsetHeight > 0 && getComputedStyle(el).display !== "none";
+      });
+      var shots = [], width = 0;
+      var ratio = Math.min(2, window.devicePixelRatio || 1.5);
+      return blocks.reduce(function (pr, el) {
+        return pr.then(function () {
+          return window.htmlToImage.toJpeg(el, { quality: 0.9, pixelRatio: ratio, backgroundColor: BG, cacheBust: false,
+            filter: function (n) { return !(n.classList && (n.classList.contains("pdfrow"))); } })
+            .then(function (url) { var w = el.offsetWidth, h = el.offsetHeight; width = Math.max(width, w); shots.push({ url: url, w: w, h: h }); });
+        });
+      }, Promise.resolve()).then(function () {
+        var J = window.jspdf.jsPDF;
+        var pt = 0.75; // CSS px -> PDF points
+        var total = PAD * 2 + shots.reduce(function (a, x) { return a + x.h; }, 0) + GAP * (shots.length - 1);
+        var pageW = (width + PAD * 2) * pt;
+        var MAX = 14000; // PDF page size limit is 14400 pt
+        // Split into as few pages as possible, never cutting a block.
+        var pages = [[]], hNow = PAD;
+        shots.forEach(function (x) {
+          if (pages[pages.length - 1].length && (hNow + x.h + PAD) * pt > MAX) { pages.push([]); hNow = PAD; }
+          pages[pages.length - 1].push(x); hNow += x.h + GAP;
+        });
+        var doc = null;
+        pages.forEach(function (list) {
+          var h = PAD * 2 + list.reduce(function (a, x) { return a + x.h; }, 0) + GAP * (list.length - 1);
+          var size = [pageW, h * pt];
+          if (!doc) doc = new J({ unit: "pt", format: size, orientation: "portrait", compress: true });
+          else doc.addPage(size, "portrait");
+          doc.setFillColor(BG); doc.rect(0, 0, size[0], size[1], "F");
+          var y = PAD;
+          list.forEach(function (x) {
+            doc.addImage(x.url, "JPEG", (PAD + (width - x.w) / 2) * pt, y * pt, x.w * pt, x.h * pt, undefined, "FAST");
+            y += x.h + GAP;
+          });
+        });
+        doc.setProperties({ title: L("Grimorio") + " - " + who });
+        var file = (L("Grimorio") + " - " + who).replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, " ").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "") + ".pdf";
+        var blob = doc.output("blob"), href = URL.createObjectURL(blob), a = document.createElement("a");
+        a.href = href; a.download = file; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(href); }, 60000);
+      });
+    }).catch(function (e) {
+      alert(L("No pude crear el PDF: ") + (e && e.message || e));
+    }).then(function () {
+      thaw();
       opened.forEach(function (x) { x.open = false; });
-      document.documentElement.classList.remove("printing");
-      window.removeEventListener("afterprint", done);
-    }
-    window.addEventListener("afterprint", done);
-    setTimeout(function () { window.print(); }, 60);
+      document.documentElement.classList.remove("exporting");
+      pdfBusy = false;
+      b.disabled = !pdfReady();
+      $("pdfLabel").textContent = L("Descargar grimorio en PDF");
+    });
   });
 
   // ================================================================ install

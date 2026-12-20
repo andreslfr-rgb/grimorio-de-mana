@@ -590,6 +590,35 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
   var A = root.Advisor || (typeof module !== "undefined" && module.exports);
   var BASICS = /^(?:snow-covered )?(?:plains|island|swamp|mountain|forest|wastes)$/i;
   var GENERIC_CATS = /^(?:land|lands|creature|creatures|artifact|artifacts|enchantment|enchantments|instant|instants|sorcery|sorceries|planeswalker|planeswalkers|battle|commander|sideboard|maybeboard|considering|mana base|basic lands?|nonbasic lands?|utility lands?)$/i;
+  // Players name the same role many ways (wheel / Wheels, card advantage /
+  // draw, sweepers / board wipes...). Each name is reduced to one key so the
+  // same role shows once, with all its cards; known roles get a fixed label.
+  var CAT_SYN = [
+    [/^(wheels?|wheel effects?)$/, "Wheels"],
+    [/^(card ?advantage|card ?draw|draws?|draw ?engines?|cantrips?|refill|card ?flow|value ?draw)$/, "Robo de cartas"],
+    [/^(ramp|mana ?ramp|mana ?rocks?|rocks?|mana ?dorks?|dorks?|acceleration|mana ?accel|mana ?fixing|fixing|land ?ramp|treasures?)$/, "Ramp"],
+    [/^(board ?wipes?|wipes?|sweepers?|board ?clears?|mass ?removal|wraths?)$/, "Barridos de mesa"],
+    [/^(removal|spot ?removal|targeted ?removal|single ?target ?removal|interaction|answers?)$/, "Remoción"],
+    [/^(counters?(pells?)?|counter ?spells?|counter ?magic|stack ?interaction)$/, "Contrahechizos"],
+    [/^(protection|protect|commander ?protection|hexproof|indestructible)$/, "Protección"],
+    [/^(tutors?|search)$/, "Tutores"],
+    [/^(win ?cons?|win ?conditions?|wincons?|finishers?|win|wins|closers?|kill ?cards?)$/, "Para ganar"],
+    [/^(payoffs?|pay ?offs?)$/, "Recompensas"],
+    [/^(recursion|graveyard ?recursion|reanimation|reanimate|recur)$/, "Recursión"],
+    [/^(sac ?outlets?|sacrifice ?outlets?|sacrifice|sac)$/, "Sacrificio"],
+    [/^(tokens?|token ?makers?|token ?generation|go ?wide)$/, "Fichas"],
+    [/^(force ?multipliers?|anthems?|doublers?)$/, "Multiplicadores"],
+    [/^(lands?|utility ?lands?)$/, "Tierras"],
+    [/^(stax|hate ?pieces?|hatebears?)$/, "Stax"],
+    [/^(combo|combo ?pieces?|infinite)$/, "Combo"],
+    [/^(engines?|value ?engines?|card ?engines?)$/, "Motores"]
+  ];
+  function catKey(name) {
+    var k = String(name).toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+    for (var i = 0; i < CAT_SYN.length; i++) if (CAT_SYN[i][0].test(k)) return { key: "@" + i, label: L(CAT_SYN[i][1]) };
+    var base = k.split(" ").map(function (w) { return w.length > 3 ? w.replace(/(ies)$/, "y").replace(/([^s])s$/, "$1") : w; }).join(" ");
+    return { key: base, label: null };
+  }
   var WIN_CATS = /win|threat|finish|payoff|kill|combo|closer|big|bomb|beater|stomp|they com|pressure|victory|alt win/i;
 
   function fetchPrimers(proxy, commander, fetchFn) {
@@ -661,18 +690,27 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
 
     var similar = decks.slice(0, 5);
     // Categories other players give to the user's cards.
-    var catCards = {}, winCards = {};
+    var catCards = {}, winCards = {}, catNames = {};
     similar.forEach(function (s) {
       Object.keys(s.set).forEach(function (k) {
         if (!mine[k]) return;
         s.set[k].cats.forEach(function (cat) {
           if (GENERIC_CATS.test(cat)) return;
-          (catCards[cat] = catCards[cat] || {})[mine[k]] = 1;
+          var ck = catKey(cat);
+          var names = catNames[ck.key] = catNames[ck.key] || { fixed: ck.label, seen: {} };
+          names.seen[cat] = (names.seen[cat] || 0) + 1;
+          (catCards[ck.key] = catCards[ck.key] || {})[mine[k]] = 1;
           if (WIN_CATS.test(cat)) winCards[mine[k]] = cat;
         });
       });
     });
-    var cats = Object.keys(catCards).map(function (c) { return { name: c, cards: Object.keys(catCards[c]) }; })
+    function catLabel(key) {
+      var n = catNames[key];
+      if (n.fixed) return n.fixed;
+      var best = Object.keys(n.seen).sort(function (a, b) { return n.seen[b] - n.seen[a]; })[0];
+      return best.charAt(0).toUpperCase() + best.slice(1);
+    }
+    var cats = Object.keys(catCards).map(function (c) { return { name: catLabel(c), cards: Object.keys(catCards[c]) }; })
       .filter(function (c) { return c.cards.length >= 2; })
       .sort(function (a, b) { return b.cards.length - a.cards.length; }).slice(0, 5);
 
