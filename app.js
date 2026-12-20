@@ -189,12 +189,14 @@
     var ul = $("savedList"); ul.innerHTML = "";
     var decks = state.decks.filter(function (d) { return !d.generic; });
     $("savedEmpty").classList.toggle("hidden", decks.length > 0);
+    renderPod(decks);
     decks.forEach(function (d) {
       var c = d.model.commanderCards[0] || {};
       var s = D.summarize(d.model);
       var li = el("li");
       li.innerHTML = (c.art ? '<img class="thumb" alt="" loading="lazy" src="' + esc(c.art) + '">' : '<span class="thumb"></span>') +
-        '<button class="open"><b>' + esc(d.model.name) + '</b><span>' + s.lands + L(" tierras · ") + s.ramp + " ramp · " + s.draw + L(" robo</span></button>") +
+        '<button class="open"><b>' + esc(d.model.name) + '</b><span>' + s.lands + L(" tierras · ") + s.ramp + " ramp · " + s.draw + L(" robo") +
+        (d.pw ? '<em class="pw">B' + d.pw.bracket + " · " + num(d.pw.power, 1) + "</em>" : "") + "</span></button>" +
         L('<button class="del" aria-label="Borrar ') + esc(d.model.name) + '">' + icon("trash") + "</button>";
       li.querySelector(".open").addEventListener("click", function () { openDeck(d); });
       li.querySelector(".del").addEventListener("click", function () {
@@ -205,6 +207,22 @@
       });
       ul.appendChild(li);
     });
+  }
+
+  // Pod check, like EDHcheck's: do the saved decks fit at the same table?
+  function renderPod(decks) {
+    var box = $("podBox"); if (!box) return;
+    var rated = decks.filter(function (d) { return d.pw; });
+    if (rated.length < 2) { box.classList.add("hidden"); return; }
+    var brs = rated.map(function (d) { return d.pw.bracket; }), pws = rated.map(function (d) { return d.pw.power; });
+    var bSpread = Math.max.apply(null, brs) - Math.min.apply(null, brs), pSpread = Math.max.apply(null, pws) - Math.min.apply(null, pws);
+    var strong = rated.slice().sort(function (a, b) { return b.pw.power - a.pw.power; })[0];
+    var verdict = bSpread === 0 && pSpread <= 1.5 ? L("Tus mazos están parejos: pueden jugar en la misma mesa.")
+      : bSpread <= 1 && pSpread <= 2.5 ? L("Tus mazos están cerca. El más fuerte es <b>") + esc(strong.model.name) + L("</b>: juégalo con cuidado o bájale un poco.")
+      : L("Hay mucha diferencia entre tus mazos. <b>") + esc(strong.model.name) + L("</b> le gana fácil al resto: júntalo con mazos de su nivel.");
+    box.innerHTML = '<b>' + L("Tu mesa") + "</b> · " + rated.length + L(" mazos analizados, brackets ") + Math.min.apply(null, brs) + "–" + Math.max.apply(null, brs) +
+      L(", poder ") + num(Math.min.apply(null, pws), 1) + "–" + num(Math.max.apply(null, pws), 1) + ". " + verdict;
+    box.classList.remove("hidden");
   }
 
   // ================================================================ deck view
@@ -377,7 +395,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=16");
+    var w = new Worker("worker.js?v=17");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -664,6 +682,33 @@
         tips[tips.length - 1].text += L(" Además tu mazo tiene necesidad de maná <b>") + an.levelName.toLowerCase() + L("</b>: el gráfico no cuenta el maná que gastas en habilidades, así que apunta a ") + br.hi + ".";
     }
 
+    // --- second opinion on lands (Karsten's 99-card formula) and colour sources
+    var MCk = window.ManaCheck;
+    if (MCk && !state.cur.generic && s.avg) {
+      var kl = MCk.karstenLands(s.avg, s), simRec = landRec(an), tp = MCk.tippingPoint(s.total || 99, adj.lands, s.avg);
+      var ktxt = L("La fórmula de Frank Karsten para mazos de 99 cartas (la que usa EDHcheck) pide <b>") + kl + L("</b> tierras para tu coste promedio (") + avg + L(") y tu ramp.");
+      if (simRec) ktxt += Math.abs(kl - simRec) <= 1 ? L(" Nuestra simulación pide <b>") + simRec + L("</b>: las dos coinciden.")
+        : L(" Nuestra simulación pide <b>") + simRec + L("</b>. Quédate con la simulación: juega tu mazo completo (tu robo, tus wheels y tu comandante), mientras que la fórmula es un promedio general.");
+      if (tp.turn) ktxt += L(" Con ") + adj.lands + L(" tierras tienes las ") + tp.need + L(" tierras de tu coste promedio el 90% de las veces desde el turno <b>") + tp.turn + "</b>.";
+      add(Math.abs(adj.lands - kl) >= 3 && simRec && Math.abs(adj.lands - simRec) >= 2 ? "warn" : "info", "land", L("Segunda opinión: fórmula de Karsten"), ktxt);
+      var cc = (s.colors || "").length >= 2 ? MCk.colorCheck(state.cur.model, s.colors) : [];
+      if (cc.length) {
+        var CN = { W: L("Blanco"), U: L("Azul"), B: L("Negro"), R: L("Rojo"), G: L("Verde") };
+        var short = cc.filter(function (x) { return x.card && x.sources < x.need; });
+        var lines = cc.map(function (x) {
+          if (!x.card) return "<li><b>" + CN[x.color] + "</b>: " + x.sources + L(" fuentes. Ninguna carta lo pide con urgencia.") + "</li>";
+          var pipTxt = new Array(x.pips + 1).join(x.color);
+          return "<li><b>" + CN[x.color] + "</b>: " + x.sources + L(" fuentes. Tu carta más exigente es ") + esc(x.card) + " (" + pipTxt + L(", la quieres en el turno ") + x.turn +
+            L("): para lanzarla a tiempo el 90% de las veces necesitas <b>") + x.need + L("</b> fuentes. Hoy la lanzas a tiempo el <b>") + pct(x.p) + "</b>.</li>";
+        }).join("");
+        add(short.length ? (short.some(function (x) { return x.p < 0.7; }) ? "warn" : "info") : "good", "prism", L("Fuentes de color"),
+          L("Cuento tierras, rocas y criaturas que dan cada color, y calculo la probabilidad exacta de tenerlo a tiempo (método de Karsten):") +
+          '<ul class="cats">' + lines + "</ul>" +
+          (short.length ? '<span class="landup" data-def="' + short.map(function (x) { return x.color; }).join("") + '" data-spare="' +
+            cc.filter(function (x) { return x.sources - x.need >= 2; }).map(function (x) { return x.color; }).join("") + '"></span>' : ""));
+      }
+    }
+
     // --- mana on curve
     var t4 = a.on_curve_by_turn[3];
     if (t4 < 0.8) add("bad", "alert", L("Maná inestable"), L("Solo el <b>") + pct(t4) + L("</b> de las partidas tiene 4 de maná en el turno 4. Más tierras o ramp barato (rocas de 2, Rampant Growth) lo suben rápido."));
@@ -728,6 +773,45 @@
       return '<li style="--tone:' + LV.tone + ";--d:" + i + '"><span class="tic">' + icon(t.ic) + '</span><div><span class="tt">' + t.title +
         '<span class="tag">' + LV.tag + "</span></span><p>" + t.text + "</p></div></li>";
     }).join("");
+    fillLandUp();
+  }
+
+  // ---- dual lands that fix the colours that are short, by budget (Scryfall search)
+  var luMem = {};
+  function fillLandUp() {
+    var box = document.querySelector("#tips .landup");
+    if (!box || !state.cur) return;
+    var m = state.cur.model, ids = base().colors || "", def = box.dataset.def, spare = box.dataset.spare;
+    var key = ids + "|" + def + "|" + m.cards.length;
+    function draw(list) {
+      if (!list || !list.length) { box.innerHTML = ""; return; }
+      var have = {};
+      m.cards.forEach(function (x) { have[x.name] = 1; });
+      var cand = list.filter(function (c) { return !have[c.name]; }).map(function (c) {
+        var prod = (c.produced_mana || []).filter(function (x) { return ids.indexOf(x) >= 0; });
+        var any = /any color/i.test(c.oracle_text || "");
+        var hit = def.split("").filter(function (x) { return any || prod.indexOf(x) >= 0; }).length;
+        return { c: c, hit: hit, ok: any || prod.length >= 2, usd: parseFloat((c.prices || {}).usd || "999") };
+      }).filter(function (x) { return x.ok && x.hit; });
+      var tiers = [[0, 5, L("Menos de US$5")], [5, 20, L("Entre US$5 y US$20")], [20, 40, L("Entre US$20 y US$40")]];
+      var BASIC = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" };
+      var cutTxt = spare ? L(" Para hacerles espacio, corta básicas de los colores que te sobran: ") + spare.split("").map(function (x) { return BASIC[x]; }).join(", ") + "." : "";
+      var html = '<span class="sub">' + L("Tierras que arreglan tus colores, por presupuesto:") + "</span>";
+      tiers.forEach(function (t) {
+        var row = cand.filter(function (x) { return x.usd >= t[0] && x.usd < t[1]; }).sort(function (a, b) { return b.hit - a.hit; }).slice(0, 3);
+        if (row.length) html += '<span class="lu"><i>' + t[2] + "</i> " + row.map(function (x) {
+          return '<a href="' + esc(x.c.scryfall_uri || "#") + '" target="_blank" rel="noopener">' + esc(x.c.name) + "</a> (US$" + x.usd.toFixed(2).replace(".", L.dec) + ")";
+        }).join(", ") + "</span>";
+      });
+      box.innerHTML = html + (cutTxt ? '<span class="lu">' + cutTxt + "</span>" : "");
+    }
+    if (luMem[key]) return draw(luMem[key]);
+    box.innerHTML = '<span class="sub">' + L("Buscando tierras que arreglen tus colores…") + "</span>";
+    var q = "t:land -t:basic f:commander usd<40 id<=" + ids + " (" + def.split("").map(function (x) { return "produces:" + x; }).join(" or ") + ")";
+    fetch("https://api.scryfall.com/cards/search?order=edhrec&q=" + encodeURIComponent(q), { headers: { Accept: "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { luMem[key] = d.data || []; }, function () { luMem[key] = []; })
+      .then(function () { var b2 = document.querySelector("#tips .landup"); if (b2 && b2 === box) draw(luMem[key]); });
   }
 
 
@@ -829,7 +913,7 @@
       all.forEach(function (x) {
         var c = r.cards[x.name]; if (!c) return;
         var e = D.cardEntry(c, x.qty);
-        ["tags", "sub", "gc", "tv", "legend", "pow", "rank"].forEach(function (k) { x[k] = e[k]; });
+        ["tags", "sub", "gc", "tv", "legend", "pow", "rank", "cost", "usd", "inst", "produced"].forEach(function (k) { x[k] = e[k]; });
         if (e.text) x.text = e.text;
       });
       saveSoon();
@@ -846,7 +930,7 @@
   function cbKey(m) {
     var names = m.cards.map(function (x) { return x.name; }).concat((m.commanderCards || []).map(function (c) { return "*" + c.name; })).sort().join("|");
     var h = 0; for (var i = 0; i < names.length; i++) h = (h * 31 + names.charCodeAt(i)) | 0;
-    return "grimorio.cb1." + (h >>> 0).toString(36) + "." + names.length;
+    return "grimorio.cb2." + (h >>> 0).toString(36) + "." + names.length;
   }
   function cbLoad(m) {
     var k = cbKey(m);
@@ -855,13 +939,21 @@
     return null;
   }
   function cbPending(m) { return !!cbBusy[cbKey(m)]; }
-  function slimCombos(d) {
-    var inc = (d && d.results && d.results.included) || [];
-    return inc.map(function (v) {
-      return { cards: (v.uses || []).map(function (u) { return u.card && u.card.name; }).filter(Boolean),
-               extra: (v.requires || []).length, tag: v.bracketTag || "",
-               makes: (v.produces || []).map(function (p) { return p.feature && p.feature.name; }).filter(Boolean).slice(0, 3) };
-    });
+  function slimOne(v, have) {
+    var cards = (v.uses || []).map(function (u) { return u.card && u.card.name; }).filter(Boolean);
+    var o = { cards: cards, extra: (v.requires || []).length, tag: v.bracketTag || "",
+              makes: (v.produces || []).map(function (p) { return p.feature && p.feature.name; }).filter(Boolean).slice(0, 3) };
+    if (have) o.miss = cards.filter(function (n) { return !have[n.toLowerCase()] && !have[n.split(" // ")[0].toLowerCase()]; });
+    return o;
+  }
+  // Combos in the list, and combos that miss a single card (like EDHcheck's
+  // "pieces needed to assemble them").
+  function slimCombos(d, have) {
+    var r = (d && d.results) || {};
+    var near = (r.almostIncluded || []).map(function (v) { return slimOne(v, have); })
+      .filter(function (c) { return c.miss.length === 1; });
+    near.sort(function (a, b) { return (/^[RSP]$/.test(b.tag) ? 1 : 0) - (/^[RSP]$/.test(a.tag) ? 1 : 0) || a.cards.length - b.cards.length; });
+    return { combos: (r.included || []).map(function (v) { return slimOne(v); }), near: near.slice(0, 30) };
   }
   function cbGet(m, done) {
     var k = cbKey(m);
@@ -875,22 +967,47 @@
       return fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: body })
         .then(function (r) { if (!r.ok) throw new Error("Spellbook " + r.status); return r.json(); });
     }
-    ask("https://backend.commanderspellbook.com/find-my-combos").then(slimCombos, function () {
-      return ask(proxyUrl() + "/spellbook/combos").then(function (d) { return d.combos || slimCombos(d); });
-    }).then(function (combos) {
-      var o = { at: Date.now(), combos: combos };
+    var have = {};
+    m.cards.concat(m.commanderCards || []).forEach(function (x) { have[x.name.toLowerCase()] = 1; have[x.name.split(" // ")[0].toLowerCase()] = 1; });
+    ask("https://backend.commanderspellbook.com/find-my-combos").then(function (d) { return slimCombos(d, have); }, function () {
+      return ask(proxyUrl() + "/spellbook/combos").then(function (d) { return d.combos ? { combos: d.combos, near: d.near || [] } : slimCombos(d, have); });
+    }).then(function (r) {
+      var o = { at: Date.now(), combos: r.combos, near: r.near };
       cbMem[k] = o;
       try { localStorage.setItem(k, JSON.stringify(o)); } catch (e) { /* full */ }
     }, function () {
-      cbMem[k] = { at: Date.now(), failed: true, combos: [] };
+      cbMem[k] = { at: Date.now(), failed: true, combos: [], near: [] };
     }).then(function () { cbBusy[k] = false; done(); });
+  }
+
+  // ---- EDHREC's salt list (the cards players find most annoying), public JSON.
+  var saltMem = null, saltBusy = false;
+  function saltLoad() {
+    if (saltMem) return saltMem;
+    try { var o = JSON.parse(localStorage.getItem("grimorio.salt1")); if (o && Date.now() - o.at < EDH_TTL) return (saltMem = o); } catch (e) { /* ignore */ }
+    return null;
+  }
+  function saltGet(done) {
+    if (saltBusy) return;
+    saltBusy = true;
+    fetch("https://json.edhrec.com/pages/top/salt.json", { headers: { Accept: "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error("EDHREC " + r.status); return r.json(); })
+      .then(function (d) {
+        var map = {};
+        (((d.container || {}).json_dict || {}).cardlists || []).forEach(function (cl) {
+          (cl.cardviews || []).forEach(function (c) { if (c.name && c.salt) map[c.name] = Math.round(c.salt * 100) / 100; });
+        });
+        saltMem = { at: Date.now(), map: map };
+        try { localStorage.setItem("grimorio.salt1", JSON.stringify(saltMem)); } catch (e) { /* full */ }
+      }, function () { saltMem = { at: Date.now(), map: null, failed: true }; })
+      .then(function () { saltBusy = false; done(); });
   }
 
   function edhKey(m) { return (m.commanderCards || []).map(function (c) { return c.name; }).join("|"); }
   function edhLoad(key) {
     if (edhMem[key]) return edhMem[key];
     try {
-      var o = JSON.parse(localStorage.getItem("grimorio.edh3." + key));
+      var o = JSON.parse(localStorage.getItem("grimorio.edh4." + key));
       if (o && Date.now() - o.at < EDH_TTL) return (edhMem[key] = o);
     } catch (e) { /* ignore */ }
     return null;
@@ -917,11 +1034,11 @@
         names.forEach(function (n) {
           var c = r.cards[n]; if (!c) return;
           var e = D.cardEntry(c, 1);
-          pool[n.toLowerCase()] = { name: e.name, kind: e.kind, tags: e.tags, sub: e.sub, cmc: e.cmc, gc: e.gc, img: e.img, legend: e.legend, pow: e.pow };
+          pool[n.toLowerCase()] = { name: e.name, kind: e.kind, tags: e.tags, sub: e.sub, cmc: e.cmc, gc: e.gc, img: e.img, legend: e.legend, pow: e.pow, usd: e.usd };
         });
         var o = { at: Date.now(), edh: edh, pool: pool };
         edhMem[key] = o;
-        try { localStorage.setItem("grimorio.edh3." + key, JSON.stringify(o)); } catch (e) { /* full */ }
+        try { localStorage.setItem("grimorio.edh4." + key, JSON.stringify(o)); } catch (e) { /* full */ }
         edhBusy[key] = false; done();
       });
     }).catch(function () { edhMem[key] = { at: Date.now(), edh: null, pool: {}, failed: true }; edhBusy[key] = false; done(); });
@@ -942,7 +1059,14 @@
     }
     var cb = cbLoad(m);
     if (!cb) cbGet(m, function () { if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
-    var tips = A.deckAdvice(m, an, got.edh, got.pool, cb);
+    var salt = saltLoad();
+    if (!salt) saltGet(function () { if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
+    var tips = A.deckAdvice(m, an, got.edh, got.pool, cb, { salt: salt && salt.map, rampN: state.cur.adj.ramp });
+    var pw = tips.filter(function (t) { return t.power; })[0];
+    if (pw && (!state.cur.pw || state.cur.pw.power !== pw.power.power || state.cur.pw.bracket !== pw.power.bracket)) {
+      state.cur.pw = { bracket: pw.power.bracket, power: Math.round(pw.power.power * 10) / 10, salt: pw.power.salt };
+      saveSoon();
+    }
     var prim = primerBlock(m);
     var img = {};
     m.cards.forEach(function (x) { img[x.name] = x.img; });
@@ -1110,7 +1234,7 @@
     if (!$("chartSweep").innerHTML) return false;
     var adv = state.cur && !state.cur.generic;
     if (adv && (document.querySelector("#deckTips .loading, #deckTips .loadingp") || !$("deckTips").children.length)) return false;
-    if (adv && state.cur.model && cbPending(state.cur.model)) return false;
+    if (adv && state.cur.model && (cbPending(state.cur.model) || saltBusy)) return false;
     return true;
   }
   setInterval(function () {
@@ -1128,7 +1252,7 @@
   }
   var pdfLibs = null;
   function loadPdfLibs() {
-    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=16"), loadScript("vendor/jspdf.umd.min.js?v=16")])
+    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=17"), loadScript("vendor/jspdf.umd.min.js?v=17")])
       .catch(function (e) { pdfLibs = null; throw e; });
     return pdfLibs;
   }

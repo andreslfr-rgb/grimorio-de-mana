@@ -757,3 +757,12 @@ table.data th { color: var(--ink-2); font-weight: 600; letter-spacing: .04em; }
 .pb i { height: 6px; background: rgba(111, 216, 255, .12); position: relative; overflow: hidden; }
 .pb i::after { content: ""; position: absolute; inset: 0; width: var(--v); background: linear-gradient(90deg, #2c9fd0, #bff0ff); }
 .pb b { text-align: right; }
+.landup { display: block; margin-top: 8px; }
+.landup .sub, .landup .lu { display: block; font-size: 12.5px; margin: 4px 0; color: var(--ink-2, #b9c6d6); }
+.landup .sub { color: var(--ink-1, #e6eef8); font-weight: 600; }
+.landup .lu i { font-style: normal; color: var(--ink-3); margin-right: 4px; }
+.landup a { color: #8fe3ff; }
+.tips .combos u { text-decoration: none; color: #ffb36b; }
+.pod { margin: 0 0 12px; padding: 10px 12px; border: 1px solid rgba(111, 216, 255, .2); background: rgba(111, 216, 255, .04); font-size: 13px; color: var(--ink-2, #b9c6d6); }
+.pod b { color: var(--ink-1, #e6eef8); }
+.saved .pw { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px solid rgba(111, 216, 255, .3); border-radius: 999px; font-size: 11px; color: #8fe3ff; }

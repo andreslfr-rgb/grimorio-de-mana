@@ -16,7 +16,7 @@
  *   /spellbook/list?url=<deck link on almost any site>
  *       -> { main: [{ card, quantity }], commanders: [...] }
  *   POST /spellbook/combos  (body: Commander Spellbook "find-my-combos" request)
- *       -> { combos: [{ cards, extra, tag, makes }] }
+ *       -> { combos: [{ cards, extra, tag, makes }], near: [... plus miss: [card]] }
  *   /moxfield/search?commander=Jalira, Master Polymorphist
  *       -> { decks: [{ id, name, views, hasPrimer, updated }] }
  *   /moxfield/primer/<publicId>
@@ -267,12 +267,22 @@ async function spellbook(request, ctx) {
   });
   if (!r.ok) throw new Error("Spellbook respondió " + r.status);
   const d = await r.json();
-  const combos = ((d.results && d.results.included) || []).map(v => ({
-    cards: (v.uses || []).map(u => u.card && u.card.name).filter(Boolean),
-    extra: (v.requires || []).length, tag: v.bracketTag || "",
-    makes: (v.produces || []).map(p => p.feature && p.feature.name).filter(Boolean).slice(0, 3)
-  }));
-  const res = json({ combos });
+  let have = {};
+  try {
+    const b = JSON.parse(body);
+    [...(b.main || []), ...(b.commanders || [])].forEach(c => { const n = String(c.card || "").toLowerCase(); have[n] = 1; have[n.split(" // ")[0]] = 1; });
+  } catch (e) { /* keep empty */ }
+  const slim = v => {
+    const cards = (v.uses || []).map(u => u.card && u.card.name).filter(Boolean);
+    return { cards, extra: (v.requires || []).length, tag: v.bracketTag || "",
+      makes: (v.produces || []).map(p => p.feature && p.feature.name).filter(Boolean).slice(0, 3),
+      miss: cards.filter(n => !have[n.toLowerCase()] && !have[n.split(" // ")[0].toLowerCase()]) };
+  };
+  const combos = ((d.results && d.results.included) || []).map(v => { const o = slim(v); delete o.miss; return o; });
+  const hot = t => /^[RSP]$/.test(t) ? 1 : 0;
+  const near = ((d.results && d.results.almostIncluded) || []).map(slim).filter(c => c.miss.length === 1)
+    .sort((a, b) => hot(b.tag) - hot(a.tag) || a.cards.length - b.cards.length).slice(0, 30);
+  const res = json({ combos, near });
   const copy = new Response(res.clone().body, res);
   copy.headers.set("Cache-Control", "public, max-age=" + TTL);
   ctx.waitUntil(cache.put(key, copy));

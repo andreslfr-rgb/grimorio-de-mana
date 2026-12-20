@@ -403,8 +403,10 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
   var FAST_MANA = ["Sol Ring", "Mana Crypt", "Jeweled Lotus", "Dark Ritual", "Lotus Petal", "Simian Spirit Guide", "Elvish Spirit Guide", "Mox Tantalite", "Chrome Mox", "Mana Vault", "Grim Monolith", "Cabal Ritual", "Rite of Flame", "Pyretic Ritual", "Desperate Ritual", "Seething Song", "Culling the Weak", "Mox Diamond", "Lion's Eye Diamond", "Ancient Tomb"];
   var MLD = ["Armageddon", "Ravages of War", "Catastrophe", "Decree of Annihilation", "Jokulhaups", "Obliterate", "Ruination", "Sunder", "Winter Orb", "Static Orb", "Back to Basics", "Blood Moon", "Magus of the Moon", "Epicenter", "Wildfire", "Burning of Xinye", "Destructive Force", "Devastation", "Boom // Bust", "Impending Disaster", "Global Ruin", "Tectonic Break", "Hokori, Dust Drinker", "Rising Waters", "Tangle Wire", "Contamination", "Infernal Darkness", "Stasis"];
 
-  function deckAdvice(model, an, edh, pool, cb) {
-    pool = pool || {};
+  var MC = root.ManaCheck || (typeof require !== "undefined" ? require("./mana.js") : null);
+  function money(v) { return "US$" + (v >= 100 ? Math.round(v) : v.toFixed(2).replace(".", L.dec)); }
+  function deckAdvice(model, an, edh, pool, cb, ext) {
+    pool = pool || {}; ext = ext || {};
     var themes = an.themes || [];
     var cmd = (model.commanderCards || []).map(function (c) { return c.name; });
     var cards = model.cards.filter(function (x) { return LANDS.indexOf(x.kind) < 0; });
@@ -594,12 +596,26 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       tutor: cl(tutors * 0.9), combo: cl(counting.length * 3.2), gc: cl(gcN * 1.7),
       curve: cl((4.4 - avgMv) / 2.2 * 10), draw: cl(drawN0 * 0.75), ramp: cl(rampN0 / nonl * 32), removal: cl(an.interaction * 0.75)
     };
-    var W8 = { tutor: 18, combo: 15, gc: 15, curve: 12, draw: 12, ramp: 10, removal: 8 };   // salt (10%) is not measured here
+    var W8 = { tutor: 18, combo: 15, gc: 15, curve: 12, draw: 12, ramp: 10, removal: 8 };
+    // salt (10%): EDHREC's community salt list, summed over the deck's cards
+    var saltMap = ext.salt || null;
+    var salty = saltMap ? allCards.filter(function (x) { return saltMap[x.name]; }).map(function (x) { return { name: x.name, salt: saltMap[x.name] }; })
+      .sort(function (a, b) { return b.salt - a.salt; }) : [];
+    var saltSum = salty.reduce(function (a, x) { return a + x.salt; }, 0);
+    if (saltMap) { sub.salt = cl(saltSum * 0.6); W8.salt = 10; }
     var raw = 0, wsum = 0;
     Object.keys(W8).forEach(function (k) { raw += sub[k] * W8[k]; wsum += W8[k]; });
     raw = raw / wsum;
-    var engineN = cards.filter(function (x) { return (x.tags || []).some(function (t) { return themes.indexOf(t) >= 0; }); }).length;
-    raw += Math.min(0.8, engineN / 30 * 0.8) + Math.min(0.4, Math.max(0, an.interaction - 6) / 8 * 0.4);
+    var WINTAGS = (an.wins || []).length ? ["drawpunish", "groupdraw", "discardpunish", "discard", "poison", "drain", "spellburn", "altwin", "millwin"] : [];
+    var engineN = cards.filter(function (x) {
+      return x.kind === "wheel" && themes.indexOf("wheels") >= 0 || role(x, themes) === "engine" ||
+        (x.tags || []).some(function (t) { return themes.indexOf(t) >= 0 || WINTAGS.indexOf(t) >= 0; });
+    }).length;
+    var synScore = cl(engineN / nonl * 25);
+    raw += Math.min(0.8, engineN / 30 * 0.8) + Math.min(0.4, Math.max(0, an.interaction - 6) / 8 * 0.4) +
+      0.4 * Math.max(0, Math.min(1, (synScore - 5) / 3));
+    // cEDH soft floor: a 2-card combo plus fast mana / tutors / Game Changers
+    if (two.length && [gcN >= 5, fastGc.length >= 3, tutors >= 5].filter(Boolean).length >= 2) raw = Math.max(raw, 8.6);
     if (raw > 6) raw = 6 + (raw - 6) * 1.3;
     var power = Math.min(10, raw);
     // bracket
@@ -648,19 +664,40 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       if (down.length) brText += L(" Para jugar en bracket 3 (Clash) tendrías que ") + down.join(L(" y ")) + ".";
     }
     add(br >= 4 ? "warn" : "info", "book", L("Nivel de poder (bracket)"), brText);
-    tips[tips.length - 1].power = { bracket: br, name: BR_NAME[br], power: power };
+    tips[tips.length - 1].power = { bracket: br, name: BR_NAME[br], power: power, salt: saltMap ? Math.round(sub.salt * 10) / 10 : null };
 
     // ---- full breakdown, like EDHcheck's: combos and every signal behind the bracket
     var TAGN = { R: L("Despiadado"), S: L("Picante"), P: L("Poderoso"), O: L("Curioso"), C: L("Básico"), E: L("Exhibición"), B: L("Prohibido") };
     var bd = "";
+    var N = model.cards.reduce(function (a, x) { return a + (x.qty || 1); }, 0) || 99;
+    var byName = {};
+    allCards.forEach(function (x) { byName[x.name] = x; byName[x.name.split(" // ")[0]] = x; });
+    function speed(c) {
+      if (!MC) return null;
+      var pcs = c.cards.map(function (n) { return byName[n] || byName[n.split(" // ")[0]] || { name: n, cmc: 3 }; });
+      return MC.comboTurn(pcs, cmd, N, ext.rampN || (an.ramp ? an.ramp.effective : 8));
+    }
+    function speedTxt(c) {
+      var sp = speed(c);
+      if (!sp || !sp.turn) return "";
+      return '<span class="mk">' + L("Con las piezas en mano: turno ") + sp.turn + (sp.turn <= 5 ? L(" (temprano)") : L(" (tardío)")) +
+        (c.cards.length > 1 ? L(" · las robas todas para ese turno el ") + Math.round(sp.draw * 100) + L("% de las partidas sin tutores") : "") + "</span>";
+    }
     if (cb && !cb.failed) {
       bd += '<p class="sub">' + L("Combos en tu lista") + " (" + combos.length + L(", según Commander Spellbook):") + "</p>";
       bd += combos.length ? '<ul class="combos">' + combos.slice(0, 12).map(function (c) {
         var counts = /^[RSP]$/.test(c.tag);
         return "<li><b>" + c.cards.join(" + ") + "</b>" + (c.extra ? L(" (y ") + c.extra + (c.extra === 1 ? L(" requisito más)") : L(" requisitos más)")) : "") +
-          (c.makes.length ? '<span class="mk">' + c.makes.join(" · ") + "</span>" : "") +
+          (c.makes.length ? '<span class="mk">' + c.makes.join(" · ") + "</span>" : "") + speedTxt(c) +
           '<span class="ctag' + (counts ? " hot" : "") + '">' + (TAGN[c.tag] || c.tag) + (counts ? (c.cards.length <= 2 && !c.extra ? L(" · sube el bracket") : L(" · combo de 3+ cartas")) : "") + "</span></li>";
       }).join("") + (combos.length > 12 ? "<li>… " + (combos.length - 12) + L(" más") + "</li>" : "") + "</ul>" : '<p class="hint">' + L("Ninguno.") + "</p>";
+      var near = (cb.near || []).filter(function (c) { return c.miss && c.miss.length === 1; }).slice(0, 8);
+      if (near.length) bd += '<p class="sub">' + L("Te falta una sola carta para estos combos:") + '</p><ul class="combos">' + near.map(function (c) {
+        var counts = /^[RSP]$/.test(c.tag), twoC = counts && c.cards.length <= 2 && !c.extra;
+        return "<li><b>" + c.cards.map(function (n) { return n === c.miss[0] ? "<u>" + n + "</u>" : n; }).join(" + ") + "</b>" +
+          '<span class="mk">' + L("Falta: ") + c.miss[0] + (c.makes.length ? " · " + c.makes.join(" · ") : "") + "</span>" +
+          '<span class="ctag' + (counts ? " hot" : "") + '">' + (TAGN[c.tag] || c.tag || "—") + (twoC && br <= 3 ? L(" · te subiría a bracket 4") : "") + "</span></li>";
+      }).join("") + "</ul>";
     } else if (!cb) bd += '<p class="hint">' + L("Buscando combos en Commander Spellbook…") + "</p>";
     else bd += '<p class="hint">' + L("No pude revisar combos (Commander Spellbook no respondió).") + "</p>";
     var tutorList = cards.filter(function (x) { return (x.tags || []).indexOf("tutor") >= 0; });
@@ -679,8 +716,63 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     bd += '<p class="sub">' + L("Poder ") + pw + L("/10, por partes:") + '</p><div class="pbars">' + MET.map(function (m) {
       return '<div class="pb"><span>' + m[1] + '</span><i style="--v:' + Math.round(sub[m[0]] * 10) + '%"></i><b>' + sub[m[0]].toFixed(1).replace(".", L.dec) + "</b></div>";
     }).join("") + "</div>";
+    if (saltMap) bd += '<p class="sub">' + L("Sal (cartas que molestan a la mesa, según EDHREC): ") + sub.salt.toFixed(1).replace(".", L.dec) + "/10</p>" +
+      (salty.length ? '<p class="hint">' + salty.slice(0, 8).map(function (x) { return x.name + " (" + x.salt.toFixed(1).replace(".", L.dec) + ")"; }).join(", ") + (salty.length > 8 ? "…" : "") + "</p>" : '<p class="hint">' + L("Ninguna carta de la lista de sal.") + "</p>");
+    // deck profile, like EDHcheck's five axes
+    var protN0 = cards.filter(function (x) { return (x.tags || []).indexOf("protect") >= 0; }).length;
+    var gyN = cards.filter(function (x) { return (x.tags || []).indexOf("graveyard") >= 0; }).length;
+    var avg2 = function () { var a = arguments, t = 0; for (var i = 0; i < a.length; i++) t += a[i]; return t / a.length; };
+    var prof = [
+      [L("Velocidad"), avg2(sub.curve, sub.ramp, cl(fastAny.length * 2.5))],
+      [L("Consistencia"), avg2(sub.tutor, sub.draw)],
+      [L("Interacción"), sub.removal],
+      [L("Sinergia"), synScore],
+      [L("Resistencia"), cl((protN0 + an.wipe * 0.5 + gyN * 0.5) * 1.1)]
+    ];
+    if (saltMap) prof.push([L("Sal"), sub.salt]);
+    bd += '<p class="sub">' + L("Perfil del mazo:") + '</p><div class="pbars">' + prof.map(function (m) {
+      return '<div class="pb"><span>' + m[0] + '</span><i style="--v:' + Math.round(m[1] * 10) + '%"></i><b>' + m[1].toFixed(1).replace(".", L.dec) + "</b></div>";
+    }).join("") + "</div>";
+    // power drivers
+    var up = [], seenUp = {};
+    function pushUp(n) { if (!seenUp[n]) { seenUp[n] = 1; up.push(n); } }
+    gcList.forEach(function (x) { pushUp(x.name); });
+    fastAny.forEach(function (x) { pushUp(x.name); });
+    tutorList.forEach(function (x) { pushUp(x.name); });
+    counting.forEach(function (c) { c.cards.forEach(pushUp); });
+    salty.slice(0, 3).forEach(function (x) { pushUp(x.name); });
+    var downs = cards.filter(function (x) { return x.cmc >= 6 && (x.tags || []).indexOf("finisher") < 0; }).sort(function (a, b) { return b.cmc - a.cmc; });
+    bd += '<p class="sub">' + L("Lo que sube tu poder:") + '</p><p class="hint">' + (up.length ? up.slice(0, 12).join(", ") + (up.length > 12 ? "…" : "") : L("nada en especial: sin Game Changers, tutores ni combos.")) + "</p>";
+    if (downs.length) bd += '<p class="sub">' + L("Lo que lo frena:") + '</p><p class="hint">' + L("cartas de coste 6 o más: ") + names(downs, 6).join(", ") + (downs.length > 6 ? "…" : "") + "</p>";
     var brTip = tips.filter(function (t) { return t.power; })[0];
     brTip.text += '<div class="bdown">' + bd + "</div>";
+
+    // ---- price, and cheaper cards that do the same job (EDHcheck's budget alternatives)
+    var priced = allCards.filter(function (x) { return x.usd != null; });
+    if (priced.length) {
+      var total = allCards.reduce(function (a, x) { return a + (x.usd || 0) * (x.qty || 1); }, 0);
+      var dear = priced.filter(function (x) { return LANDS.indexOf(x.kind) < 0 && cmd.indexOf(x.name) < 0; }).sort(function (a, b) { return b.usd - a.usd; });
+      var landCost = priced.filter(function (x) { return LANDS.indexOf(x.kind) >= 0; }).reduce(function (a, x) { return a + x.usd * (x.qty || 1); }, 0);
+      var cheapSwaps = [], usedAlt = {};
+      dear.filter(function (x) { return x.usd >= 8; }).slice(0, 12).forEach(function (x) {
+        if (cheapSwaps.length >= 4) return;
+        var rl = role(x, themes);
+        var alt = Object.keys(pool).map(function (k) { return pool[k]; }).filter(function (c) {
+          return c.usd != null && c.usd <= x.usd * 0.4 && !inDeck[c.name.toLowerCase()] && !usedAlt[c.name] && !c.gc && role(c, themes) === rl && rl !== "other" &&
+            Math.abs((c.cmc || 0) - (x.cmc || 0)) <= 1;
+        }).map(function (c) { var e = edh && edh.cards && edh.cards[c.name.toLowerCase()]; return { c: c, incl: e ? e.incl : 0 }; })
+          .sort(function (a, b) { return b.incl - a.incl; })[0];
+        if (!alt) return;
+        usedAlt[alt.c.name] = 1;
+        cheapSwaps.push({ out: x.name, outNote: money(x.usd), inn: alt.c.name, inNote: money(alt.c.usd) + (alt.incl ? L(" · en ") + Math.round(alt.incl * 100) + L("% de los mazos") : ""), img: alt.c.img, role: ROLE_ES[rl] });
+      });
+      add("info", "coin", L("Precio del mazo"),
+        L("Tu mazo cuesta cerca de <b>") + money(total) + L("</b> (precios de Scryfall en dólares, de la edición que trae tu lista o la más común)") +
+        (landCost >= 50 ? L(", de los cuales ") + money(landCost) + L(" son tierras") : "") + ". " +
+        (dear.length ? L("Las más caras: ") + dear.slice(0, 5).map(function (x) { return x.name + " (" + money(x.usd) + ")"; }).join(", ") + "." : "") +
+        (cheapSwaps.length ? L(" Si quieres bajar el costo, estas cartas hacen el mismo trabajo por mucho menos:") : ""));
+      if (cheapSwaps.length) tips[tips.length - 1].swaps = cheapSwaps;
+    }
 
     var order = { bad: 0, warn: 1, info: 2, good: 3 };
     var first = tips.filter(function (t) { return t.pin; });
