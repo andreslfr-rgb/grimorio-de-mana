@@ -120,6 +120,15 @@ async function route(url, env) {
   m = p.match(/^\/moxfield\/primer\/([A-Za-z0-9_-]{6,40})$/);
   if (m) {
     const d = await moxJson(env, "/v3/decks/all/" + m[1]);
+    // The primer is kept apart from the deck: /v1/decks/<id>/primer -> { content }.
+    let primerText = d.description || "";
+    if (d.hasPrimer) {
+      for (const id of [d.publicId || m[1], d.id]) {
+        if (!id) continue;
+        try { const pr = await moxJson(env, "/v1/decks/" + id + "/primer"); primerText = pr.content || pr.primer || primerText; break; }
+        catch (e) { /* try the next id */ }
+      }
+    }
     const tags = d.authorTags || {};
     const cards = [];
     const boards = d.boards || {};
@@ -133,7 +142,7 @@ async function route(url, env) {
     return json({
       id: d.publicId || m[1], name: d.name, views: d.viewCount || 0, updated: d.lastUpdatedAtUtc,
       url: d.publicUrl || "https://moxfield.com/decks/" + m[1],
-      primer: mdToText(d.description).slice(0, 12000),
+      primer: mdToText(primerText).slice(0, 12000),
       cards
     });
   }

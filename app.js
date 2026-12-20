@@ -351,7 +351,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=10");
+    var w = new Worker("worker.js?v=11");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -910,13 +910,13 @@
     if (!px) return head + L('<p>Para leer primers de Moxfield y Archidekt la app necesita su intermediario. Pega aquí su dirección (termina en <i>workers.dev</i>):</p>') +
       L('<div class="pxrow"><input id="proxyInput" type="url" inputmode="url" placeholder="https://grimorio-primers.….workers.dev"><button class="btn ghost" id="proxyConnect">Conectar</button></div></div></li>');
     var key = c.name, got = prMem[key];
-    if (!got) try { var o = JSON.parse(localStorage.getItem("grimorio.pr2." + key)); if (o && Date.now() - o.at < PR_TTL) got = prMem[key] = o; } catch (e) { /* ignore */ }
+    if (!got) try { var o = JSON.parse(localStorage.getItem("grimorio.pr3." + key)); if (o && Date.now() - o.at < PR_TTL) got = prMem[key] = o; } catch (e) { /* ignore */ }
     if (!got) {
       if (!prBusy[key]) {
         prBusy[key] = true;
         A.fetchPrimers(px, c.name).then(function (d) {
           prMem[key] = d;
-          try { localStorage.setItem("grimorio.pr2." + key, JSON.stringify(d)); } catch (e) { /* full */ }
+          try { localStorage.setItem("grimorio.pr3." + key, JSON.stringify(d)); } catch (e) { /* full */ }
         }, function (e) { prMem[key] = { at: Date.now(), decks: [], error: e.message }; })
           .then(function () { prBusy[key] = false; if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
       }
