@@ -1,5 +1,5 @@
 /* Grimorio de Maná: small go-between so the app can read public decks and
- * primers from Archidekt (and try Moxfield). Runs free on Cloudflare
+ * primers from Archidekt and Moxfield. Runs free on Cloudflare
  * Workers. It only talks to those two sites, only reads (GET), and keeps
  * answers in Cloudflare's cache for a few hours so the sites are not
  * asked twice for the same deck.
@@ -10,7 +10,16 @@
  *   /archidekt/deck/7434387
  *       -> { id, name, views, url, primer, cards: [{ n, q, c: [categories] }] }
  *   /moxfield/deck/<publicId>
- *       -> Moxfield's deck JSON as is (Moxfield may refuse; then 502)
+ *       -> Moxfield's deck JSON (used to import a deck from its link)
+ *   /moxfield/search?commander=Jalira, Master Polymorphist
+ *       -> { decks: [{ id, name, views, hasPrimer, updated }] }
+ *   /moxfield/primer/<publicId>
+ *       -> { id, name, views, url, primer, cards: [{ n, q, c: [tags] }] }
+ *
+ * Moxfield: the personal User Agent Moxfield gave you is read from the
+ * Worker secret MOXFIELD_UA (Settings -> Variables and Secrets). It is only
+ * sent to Moxfield and never returned to the app. Calls to Moxfield are
+ * spaced at least 1.1 s apart, and answers are cached for hours.
  */
 const ALLOWED_ORIGINS = [
   "https://andreslfr-rgb.github.io",
@@ -40,7 +49,7 @@ export default {
 
     let res;
     try {
-      res = await route(url);
+      res = await route(url, env);
     } catch (e) {
       res = json({ error: String(e && e.message || e) }, 502, {});
     }
@@ -53,7 +62,7 @@ export default {
   }
 };
 
-async function route(url) {
+async function route(url, env) {
   const p = url.pathname.replace(/\/+$/, "");
   if (p === "" || p === "/") return json({ ok: true, app: "grimorio-de-mana primers" });
 
@@ -91,8 +100,42 @@ async function route(url) {
 
   m = p.match(/^\/moxfield\/deck\/([A-Za-z0-9_-]{6,40})$/);
   if (m) {
-    const d = await getJson("https://api2.moxfield.com/v3/decks/all/" + m[1]);
+    const d = await moxJson(env, "/v3/decks/all/" + m[1]);
     return json(d);
+  }
+
+  if (p === "/moxfield/search") {
+    const cmd = (url.searchParams.get("commander") || "").split(" // ")[0].slice(0, 120);
+    if (!cmd) return json({ error: "falta commander" }, 400);
+    const cardId = await moxCardId(env, cmd);
+    if (!cardId) return json({ decks: [] });
+    const d = await moxJson(env, "/v2/decks/search?pageNumber=1&pageSize=20&sortType=views&sortDirection=Descending&fmt=commander&commanderCardId=" + encodeURIComponent(cardId));
+    const decks = (d.data || []).filter(r => !r.visibility || r.visibility === "public").map(r => ({
+      id: r.publicId, name: r.name, views: r.viewCount || 0, hasPrimer: !!(r.hasPrimer || r.hasDescription),
+      updated: r.lastUpdatedAtUtc, size: r.mainboardCount
+    })).filter(r => r.id);
+    return json({ decks });
+  }
+
+  m = p.match(/^\/moxfield\/primer\/([A-Za-z0-9_-]{6,40})$/);
+  if (m) {
+    const d = await moxJson(env, "/v3/decks/all/" + m[1]);
+    const tags = d.authorTags || {};
+    const cards = [];
+    const boards = d.boards || {};
+    ["commanders", "mainboard"].forEach(b => {
+      const list = (boards[b] && boards[b].cards) || {};
+      Object.keys(list).forEach(k => {
+        const c = list[k], n = c && c.card && c.card.name;
+        if (n) cards.push({ n, q: c.quantity || 1, c: tags[n] || [] });
+      });
+    });
+    return json({
+      id: d.publicId || m[1], name: d.name, views: d.viewCount || 0, updated: d.lastUpdatedAtUtc,
+      url: d.publicUrl || "https://moxfield.com/decks/" + m[1],
+      primer: mdToText(d.description).slice(0, 12000),
+      cards
+    });
   }
 
   return json({ error: "ruta desconocida" }, 404);
@@ -102,6 +145,46 @@ async function getJson(u) {
   const r = await fetch(u, { headers: { "User-Agent": UA, "Accept": "application/json" }, cf: { cacheTtl: TTL } });
   if (!r.ok) throw new Error("el sitio respondió " + r.status);
   return r.json();
+}
+
+// ---- Moxfield: secret User Agent, at most one call per second, card ids cached
+let moxNext = 0;
+async function moxJson(env, path) {
+  const ua = env && env.MOXFIELD_UA;
+  if (!ua) throw new Error("falta el secreto MOXFIELD_UA");
+  const wait = moxNext - Date.now();
+  moxNext = Math.max(Date.now(), moxNext) + 1100;
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  const r = await fetch("https://api2.moxfield.com" + path, { headers: { "User-Agent": ua, "Accept": "application/json" } });
+  if (!r.ok) throw new Error("Moxfield respondió " + r.status);
+  return r.json();
+}
+async function moxCardId(env, name) {
+  const cache = caches.default;
+  const key = new Request("https://grimorio.cache/moxcard/" + encodeURIComponent(name.toLowerCase()));
+  const hit = await cache.match(key);
+  if (hit) return (await hit.json()).id;
+  const d = await moxJson(env, "/v2/cards/search?q=" + encodeURIComponent('!"' + name + '"'));
+  const list = d.data || [];
+  const low = name.toLowerCase();
+  const card = list.find(c => (c.name || "").toLowerCase() === low) ||
+               list.find(c => (c.name || "").toLowerCase().split(" // ")[0] === low) || list[0];
+  const id = card ? card.id : null;
+  if (id) await cache.put(key, new Response(JSON.stringify({ id }), { headers: { "Cache-Control": "public, max-age=2592000" } }));
+  return id;
+}
+
+// Moxfield primers are Markdown; keep plain text.
+function mdToText(md) {
+  return String(md || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[\[([^\]]+)\]\]/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+    .replace(/[*_~`]{1,3}/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 // Archidekt stores descriptions as Quill "delta" JSON; keep only the text.

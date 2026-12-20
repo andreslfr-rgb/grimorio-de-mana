@@ -1,5 +1,5 @@
 /* Runs the simulator off the page's main thread. */
-importScripts("sim.js?v=9");
+importScripts("sim.js?v=10");
 
 self.onmessage = function (e) {
   try {

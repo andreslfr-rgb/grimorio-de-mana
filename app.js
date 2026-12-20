@@ -351,7 +351,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=9");
+    var w = new Worker("worker.js?v=10");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -907,25 +907,25 @@
     if (!c) return "";
     var px = proxyUrl();
     var head = '<li class="primer" style="--tone:#6fd8ff;--d:0"><span class="tic">' + icon("book") + L('</span><div><span class="tt">Primers y mazos parecidos<span class="tag">Dato</span></span>');
-    if (!px) return head + L('<p>Para leer primers de Archidekt la app necesita su intermediario. Pega aquí su dirección (termina en <i>workers.dev</i>):</p>') +
+    if (!px) return head + L('<p>Para leer primers de Moxfield y Archidekt la app necesita su intermediario. Pega aquí su dirección (termina en <i>workers.dev</i>):</p>') +
       L('<div class="pxrow"><input id="proxyInput" type="url" inputmode="url" placeholder="https://grimorio-primers.….workers.dev"><button class="btn ghost" id="proxyConnect">Conectar</button></div></div></li>');
     var key = c.name, got = prMem[key];
-    if (!got) try { var o = JSON.parse(localStorage.getItem("grimorio.pr1." + key)); if (o && Date.now() - o.at < PR_TTL) got = prMem[key] = o; } catch (e) { /* ignore */ }
+    if (!got) try { var o = JSON.parse(localStorage.getItem("grimorio.pr2." + key)); if (o && Date.now() - o.at < PR_TTL) got = prMem[key] = o; } catch (e) { /* ignore */ }
     if (!got) {
       if (!prBusy[key]) {
         prBusy[key] = true;
         A.fetchPrimers(px, c.name).then(function (d) {
           prMem[key] = d;
-          try { localStorage.setItem("grimorio.pr1." + key, JSON.stringify(d)); } catch (e) { /* full */ }
+          try { localStorage.setItem("grimorio.pr2." + key, JSON.stringify(d)); } catch (e) { /* full */ }
         }, function (e) { prMem[key] = { at: Date.now(), decks: [], error: e.message }; })
           .then(function () { prBusy[key] = false; if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
       }
-      return head + L('<p class="loadingp">Leyendo primers y mazos de ') + esc(c.name.split(",")[0]) + L(' en Archidekt…</p></div></li>');
+      return head + L('<p class="loadingp">Leyendo primers y mazos de ') + esc(c.name.split(",")[0]) + L(' en Moxfield y Archidekt…</p></div></li>');
     }
-    if (got.error) return head + L("<p>No pude leer Archidekt (") + esc(got.error) + L("). Revisa que la dirección del intermediario esté bien.</p></div></li>");
+    if (got.error) return head + L("<p>No pude leer Moxfield ni Archidekt (") + esc(got.error) + L("). Revisa que la dirección del intermediario esté bien.</p></div></li>");
     var P = A.primerInsights(m, got);
-    if (!P) return head + L("<p>No encontré mazos públicos de tu comandante en Archidekt.</p></div></li>");
-    var h = head + L("<p>Leí <b>") + P.decksRead + L("</b> mazos públicos de tu comandante en Archidekt y los comparé con tu lista.</p>");
+    if (!P) return head + L("<p>No encontré mazos públicos de tu comandante en Moxfield ni en Archidekt.</p></div></li>");
+    var h = head + L("<p>Leí <b>") + P.decksRead + L("</b> mazos públicos de tu comandante en Moxfield y Archidekt y los comparé con tu lista.</p>");
     if (P.plan) h += L('<div class="quote"><span class="rd-k">Plan según el primer de <a href="') + esc(P.plan.url) + '" target="_blank" rel="noopener">' + esc(P.plan.deck) + "</a> (" + Math.round(P.plan.overlap * 100) + L('% de cartas en común, en inglés)</span><p>') + esc(P.plan.text) + "</p></div>";
     h += '<div class="simlist">' + P.similar.map(function (d) {
       return '<a href="' + esc(d.url) + '" target="_blank" rel="noopener"><b>' + esc(d.name) + "</b><span>" + d.shared + L(" cartas en común · ") + Math.round(d.overlap * 100) + "% · " + d.views.toLocaleString(L("es-CL")) + L(" visitas") + (d.primer ? L(" · con primer") : "") + "</span></a>";

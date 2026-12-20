@@ -582,7 +582,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
 })(typeof self !== "undefined" ? self : this);
 
 /* ---------------------------------------------------------------- primers
- * Public decks and primers from Archidekt, read through the app's own small
+ * Public decks and primers from Moxfield and Archidekt, read through the app's own small
  * go-between (a Cloudflare Worker, see proxy/worker.js). The primer text and
  * the categories other players give their cards say what a deck is for. */
 (function (root) {
@@ -601,14 +601,27 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       });
     }
     var name = commander.split(" // ")[0];
-    return get("/archidekt/search?commander=" + encodeURIComponent(name)).then(function (s) {
-      var list = (s.decks || []).filter(function (d) { return !d.size || d.size >= 90; });
-      var pick = list.filter(function (d) { return d.hasPrimer; }).slice(0, 4);
-      list.forEach(function (d) { if (pick.length < 9 && pick.indexOf(d) < 0) pick.push(d); });
+    // Moxfield and Archidekt are asked side by side; one failing does not stop the other.
+    function search(site) {
+      return get("/" + site + "/search?commander=" + encodeURIComponent(name)).then(function (s) {
+        return (s.decks || []).filter(function (d) { return !d.size || d.size >= 90; }).map(function (d) { d.site = site; return d; });
+      }, function (e) { return { error: e }; });
+    }
+    function choose(list, max, primers) {
+      var pick = list.filter(function (d) { return d.hasPrimer; }).slice(0, primers);
+      list.forEach(function (d) { if (pick.length < max && pick.indexOf(d) < 0) pick.push(d); });
+      return pick;
+    }
+    return Promise.all([search("moxfield"), search("archidekt")]).then(function (res) {
+      var mox = res[0].error ? [] : res[0], arc = res[1].error ? [] : res[1];
+      if (res[0].error && res[1].error) throw res[1].error;
+      var pick = choose(mox, 5, 3);
+      pick = pick.concat(choose(arc, 9 - pick.length, 3));
       var out = [];
       return pick.reduce(function (p, d) {
-        return p.then(function () { return get("/archidekt/deck/" + d.id).then(function (x) { x.hasPrimer = d.hasPrimer; out.push(x); }, function () { /* skip */ }); });
-      }, Promise.resolve()).then(function () { return { at: Date.now(), decks: out, total: (s.decks || []).length }; });
+        var path = d.site === "moxfield" ? "/moxfield/primer/" : "/archidekt/deck/";
+        return p.then(function () { return get(path + d.id).then(function (x) { x.hasPrimer = d.hasPrimer || !!(x.primer && x.primer.length > 200); x.site = d.site; out.push(x); }, function () { /* skip */ }); });
+      }, Promise.resolve()).then(function () { return { at: Date.now(), decks: out, total: mox.length + arc.length }; });
     });
   }
 
