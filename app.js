@@ -80,51 +80,65 @@
   }
 
   // ================================================================ import
-  document.querySelectorAll(".seg-btn").forEach(function (t) {
-    t.addEventListener("click", function () { setTab(t.dataset.tab); });
-  });
-  function setTab(name) {
-    document.querySelectorAll(".seg-btn").forEach(function (x) {
-      var on = x.dataset.tab === name;
-      x.classList.toggle("active", on); x.setAttribute("aria-selected", on);
-    });
-    document.querySelectorAll(".tabpane").forEach(function (p) { p.classList.toggle("hidden", p.dataset.pane !== name); });
-  }
-  function activeTab() { return document.querySelector(".seg-btn.active").dataset.tab; }
+  // One box: a deck link (Moxfield, ManaBox, Archidekt, Scryfall, Deckbox,
+  // TappedOut, MTGGoldfish…) or the pasted list. A link pasted into the list
+  // box also works.
   function setStatus(msg, err) { var s = $("importStatus"); s.textContent = msg || ""; s.classList.toggle("err", !!err); }
-
-  $("importBtn").addEventListener("click", function () {
-    var btn = $("importBtn");
+  function isLink(v) { return /^https?:\/\/\S+$/i.test(String(v).trim()); }
+  function siteName(url) {
+    var m = /^https?:\/\/(?:www\.)?([^\/]+)/i.exec(url);
+    var h = m ? m[1].toLowerCase() : "";
+    return /moxfield/.test(h) ? "Moxfield" : /manabox/.test(h) ? "ManaBox" : /archidekt/.test(h) ? "Archidekt" : /scryfall/.test(h) ? "Scryfall" :
+      /deckbox/.test(h) ? "Deckbox" : /tappedout/.test(h) ? "TappedOut" : /mtggoldfish/.test(h) ? "MTGGoldfish" : h;
+  }
+  function deckToText(d) {
+    var lines = [];
+    if ((d.commanders || []).length) lines.push("Commander", d.commanders.map(function (c) { return (c.quantity || 1) + " " + c.card; }).join("\n"), "");
+    lines.push("Deck", (d.main || []).map(function (c) { return (c.quantity || 1) + " " + c.card; }).join("\n"));
+    return lines.join("\n");
+  }
+  // Any other site: Commander Spellbook reads public deck links from many sites.
+  function fetchAnyLink(url) {
+    var q = "/card-list-from-url?url=" + encodeURIComponent(url);
+    function ask(u) { return fetch(u, { headers: { Accept: "application/json" } }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+    return ask("https://backend.commanderspellbook.com" + q).catch(function () { return ask(proxyUrl() + "/spellbook/list?url=" + encodeURIComponent(url)); })
+      .then(function (d) { if (!d || !(d.main || []).length) throw new Error("vacío"); return { text: deckToText(d), name: "" }; });
+  }
+  function fetchArchidekt(url) {
+    var id = (/archidekt\.com\/(?:api\/)?decks\/(\d+)/i.exec(url) || [])[1];
+    if (!id) return fetchAnyLink(url);
+    return fetch(proxyUrl() + "/archidekt/deck/" + id).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
+      var cmd = [], main = [];
+      (d.cards || []).forEach(function (c) { ((c.c || []).indexOf("Commander") >= 0 ? cmd : main).push(c.q + " " + c.n); });
+      return { text: (cmd.length ? "Commander\n" + cmd.join("\n") + "\n\n" : "") + "Deck\n" + main.join("\n"), name: d.name };
+    }).catch(function () { return fetchAnyLink(url); });
+  }
+  function importLink(url, name) {
+    var px = proxyUrl(), site = siteName(url), p;
+    setStatus(L("Consultando a ") + site + "…");
+    if (D.moxfieldId(url)) p = D.fetchMoxfield(url, function () { return fetch(px + "/moxfield/deck/" + D.moxfieldId(url)); });
+    else if (D.manaboxId(url)) p = fetch(px + "/manabox/deck/" + D.manaboxId(url)).then(function (r) { return r.json(); }).then(function (d) { if (!d || !d.text) throw new Error(d && d.error); return d; });
+    else if (/archidekt\.com/i.test(url)) p = fetchArchidekt(url);
+    else p = fetchAnyLink(url);
+    return p.then(function (r) { return importText(r.text, name || r.name || L("Mazo importado de ") + site); }, function () {
+      throw new Error(L("No pude leer ese link. Revisa que el mazo sea público, o copia la lista y pégala en el cuadro de abajo."));
+    });
+  }
+  function runImport(useLink) {
+    var btn = $("importBtn"), lb = $("linkBtn");
     var name = $("deckName").value.trim();
-    btn.disabled = true;
-    var p;
-    if (activeTab() === "link") {
-      var url = $("deckLink").value.trim();
-      var px = proxyUrl();
-      var mbId = D.manaboxId(url);
-      if (!D.moxfieldId(url) && !mbId) { setStatus(L("Pega un link como https://moxfield.com/decks/… o https://manabox.app/decks/…"), true); btn.disabled = false; return; }
-      if (mbId) {
-        setStatus(L("Consultando a ManaBox…"));
-        p = fetch(px + "/manabox/deck/" + mbId).then(function (r) { return r.json(); }).then(function (d) {
-          if (!d || !d.text) throw new Error(d && d.error);
-          return d;
-        }).then(function (d) { return importText(d.text, name || d.name || L("Mazo de ManaBox")); }, function () {
-          setTab("text");
-          throw new Error(L("No pude leer ese link de ManaBox. Revisa que el mazo esté compartido, o copia la lista en ManaBox (menú ⋯ → Compartir → Texto) y pégala en esta pestaña."));
-        });
-      } else {
-      setStatus(L("Consultando a Moxfield…"));
-      p = D.fetchMoxfield(url, px ? function (u) { return fetch(px + "/moxfield/deck/" + D.moxfieldId(url)); } : null).then(function (r) { return importText(r.text, name || r.name); }, function () {
-        setTab("text");
-        throw new Error(L("Moxfield no dejó leer el mazo desde aquí. Copia la lista en Moxfield (Más → Exportar → Copiar texto plano) y pégala en esta pestaña."));
-      });
-      }
-    } else {
-      p = importText($("deckText").value, name);
-    }
+    var link = $("deckLink").value.trim(), text = $("deckText").value.trim();
+    if (!useLink && !text && link) useLink = true;
+    if (!useLink && isLink(text)) { link = text; useLink = true; }
+    if (useLink && !isLink(link)) { setStatus(L("Pega el link completo de tu mazo, empezando con https://"), true); return; }
+    btn.disabled = lb.disabled = true;
+    var p = useLink ? importLink(link, name) : importText(text, name);
     p.catch(function (e) { setStatus(e.message || String(e), true); })
-     .then(function () { btn.disabled = false; });
-  });
+     .then(function () { btn.disabled = lb.disabled = false; });
+  }
+  $("importBtn").addEventListener("click", function () { runImport(false); });
+  $("linkBtn").addEventListener("click", function () { runImport(true); });
+  $("deckLink").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); runImport(true); } });
 
   function importText(text, name) {
     var parsed = D.parseList(text);
@@ -363,7 +377,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=15");
+    var w = new Worker("worker.js?v=16");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -826,6 +840,52 @@
 
   // ================================================================ deck advice (EDHREC + build guide)
   var EDH_TTL = 7 * 24 * 3600 * 1000, edhMem = {}, edhBusy = {};
+  // ---- combos in the deck, from Commander Spellbook (free public data).
+  // Asked straight from the browser; if that is refused, through the proxy.
+  var cbMem = {}, cbBusy = {}, CB_TTL = 7 * 24 * 3600 * 1000;
+  function cbKey(m) {
+    var names = m.cards.map(function (x) { return x.name; }).concat((m.commanderCards || []).map(function (c) { return "*" + c.name; })).sort().join("|");
+    var h = 0; for (var i = 0; i < names.length; i++) h = (h * 31 + names.charCodeAt(i)) | 0;
+    return "grimorio.cb1." + (h >>> 0).toString(36) + "." + names.length;
+  }
+  function cbLoad(m) {
+    var k = cbKey(m);
+    if (cbMem[k]) return cbMem[k];
+    try { var o = JSON.parse(localStorage.getItem(k)); if (o && Date.now() - o.at < CB_TTL) return (cbMem[k] = o); } catch (e) { /* ignore */ }
+    return null;
+  }
+  function cbPending(m) { return !!cbBusy[cbKey(m)]; }
+  function slimCombos(d) {
+    var inc = (d && d.results && d.results.included) || [];
+    return inc.map(function (v) {
+      return { cards: (v.uses || []).map(function (u) { return u.card && u.card.name; }).filter(Boolean),
+               extra: (v.requires || []).length, tag: v.bracketTag || "",
+               makes: (v.produces || []).map(function (p) { return p.feature && p.feature.name; }).filter(Boolean).slice(0, 3) };
+    });
+  }
+  function cbGet(m, done) {
+    var k = cbKey(m);
+    if (cbBusy[k]) return;
+    cbBusy[k] = true;
+    var body = JSON.stringify({
+      main: m.cards.map(function (x) { return { card: x.name, quantity: x.qty || 1 }; }),
+      commanders: (m.commanderCards || []).map(function (c) { return { card: c.name, quantity: 1 }; })
+    });
+    function ask(url) {
+      return fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: body })
+        .then(function (r) { if (!r.ok) throw new Error("Spellbook " + r.status); return r.json(); });
+    }
+    ask("https://backend.commanderspellbook.com/find-my-combos").then(slimCombos, function () {
+      return ask(proxyUrl() + "/spellbook/combos").then(function (d) { return d.combos || slimCombos(d); });
+    }).then(function (combos) {
+      var o = { at: Date.now(), combos: combos };
+      cbMem[k] = o;
+      try { localStorage.setItem(k, JSON.stringify(o)); } catch (e) { /* full */ }
+    }, function () {
+      cbMem[k] = { at: Date.now(), failed: true, combos: [] };
+    }).then(function () { cbBusy[k] = false; done(); });
+  }
+
   function edhKey(m) { return (m.commanderCards || []).map(function (c) { return c.name; }).join("|"); }
   function edhLoad(key) {
     if (edhMem[key]) return edhMem[key];
@@ -880,7 +940,9 @@
       edhGet(m, function () { if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
       return;
     }
-    var tips = A.deckAdvice(m, an, got.edh, got.pool);
+    var cb = cbLoad(m);
+    if (!cb) cbGet(m, function () { if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
+    var tips = A.deckAdvice(m, an, got.edh, got.pool, cb);
     var prim = primerBlock(m);
     var img = {};
     m.cards.forEach(function (x) { img[x.name] = x.img; });
@@ -892,6 +954,8 @@
         return '<div class="swap">' + cardLink(w.out, img[w.out], w.outNote) + '<span class="arrow" aria-label="' + L("cambiar por") + '">' + icon("cycle") + "</span>" + cardLink(w.inn, w.img, w.inNote + (w.role ? " · " + w.role : "")) + "</div>";
       }).join("") + "</div>";
       if (t.cards && t.cards.length) extra += '<div class="cchips">' + t.cards.map(function (c) { return cardLink(c.name, c.img, c.note); }).join("") + "</div>";
+      if (t.power) extra += '<button class="btn ghost edhc" type="button">' + icon("link") + L("Comparar en EDHcheck") + "</button>" +
+        '<p class="hint edhc-note hidden">' + L("Copié tu lista. En EDHcheck, pégala en el cuadro y toca Analyze Deck.") + "</p>";
       return '<li style="--tone:' + LV.tone + ";--d:" + i + '"><span class="tic">' + icon(t.ic) + '</span><div><span class="tt">' + esc(t.title) +
         '<span class="tag">' + LV.tag + "</span></span><p>" + t.text + "</p>" + extra + "</div></li>";
     }).join("");
@@ -902,6 +966,16 @@
       if (!/^https:\/\/[\w.-]+(\/[\w./-]*)?$/.test(v)) { $("proxyInput").focus(); return; }
       try { localStorage.setItem("grimorio.proxy", v); } catch (e) { /* ignore */ }
       renderDeckAdvice(advice());
+    });
+    ul.querySelectorAll(".edhc").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var mm = state.cur.model;
+        var txt = (mm.commanderCards || []).map(function (c) { return "1 " + c.name; }).concat([""], mm.cards.map(function (x) { return (x.qty || 1) + " " + x.name; })).join("\n");
+        var w = window.open("https://edhcheck.com/", "_blank", "noopener");
+        var note = b.nextElementSibling;
+        (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { if (note) note.classList.remove("hidden"); }, function () { /* no clipboard */ });
+        return w;
+      });
     });
     ul.querySelectorAll(".cchip").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -1036,6 +1110,7 @@
     if (!$("chartSweep").innerHTML) return false;
     var adv = state.cur && !state.cur.generic;
     if (adv && (document.querySelector("#deckTips .loading, #deckTips .loadingp") || !$("deckTips").children.length)) return false;
+    if (adv && state.cur.model && cbPending(state.cur.model)) return false;
     return true;
   }
   setInterval(function () {
@@ -1053,7 +1128,7 @@
   }
   var pdfLibs = null;
   function loadPdfLibs() {
-    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=15"), loadScript("vendor/jspdf.umd.min.js?v=15")])
+    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=16"), loadScript("vendor/jspdf.umd.min.js?v=16")])
       .catch(function (e) { pdfLibs = null; throw e; });
     return pdfLibs;
   }

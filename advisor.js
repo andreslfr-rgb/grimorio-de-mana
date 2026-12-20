@@ -282,6 +282,33 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     var interaction = nonland.reduce(function (a, x) { return a + (has(x, "removal") || has(x, "counter") || has(x, "wipe") ? q(x) : 0); }, 0);
     var finishers = withTag("finisher");
     var protect = count("protect");
+    // ---------------------------------------------------- ways to win
+    // A route is a payoff (what deals the damage) plus what feeds it.
+    var everyone = nonland.concat((model.commanderCards || []).map(function (c) { return { name: c.name, tags: cmdTags(c, D), cmc: c.cmc || 0, kind: "spell", cmd: true }; }));
+    function tagged2(t) { return everyone.filter(function (x) { return has(x, t); }).sort(function (a, b) { return (b.cmd ? 1 : 0) - (a.cmd ? 1 : 0) || b.cmc - a.cmc; }); }
+    var wheelCards = nonland.filter(function (x) { return x.kind === "wheel"; });
+    function uniq(list) { var seen = {}; return list.filter(function (x) { if (seen[x.name]) return false; seen[x.name] = 1; return true; }); }
+    var ROUTES = [
+      { id: "draw", title: "Daño cuando roban", pay: tagged2("drawpunish"), feed: uniq(wheelCards.concat(tagged2("groupdraw"))),
+        how: "castigo por cada carta que roban tus oponentes", feedHow: "cartas que los hacen robar de golpe" },
+      { id: "discard", title: "Pérdida de vida al descartar", pay: tagged2("discardpunish"), feed: uniq(wheelCards.concat(tagged2("discard"))),
+        how: "castigo por cada carta que descartan", feedHow: "cartas que los obligan a descartar" },
+      { id: "poison", title: "Veneno", pay: tagged2("poison"), feed: [],
+        how: "10 contadores de veneno con infectar", feedHow: "" },
+      { id: "drain", title: "Drenar vida", pay: tagged2("drain"), feed: tagged2("lifegain"),
+        how: "pérdida de vida repetida", feedHow: "cartas que te dan vida para encadenar" },
+      { id: "spells", title: "Daño con hechizos", pay: tagged2("spellburn"), feed: [],
+        how: "daño por cada hechizo que lanzas", feedHow: "" },
+      { id: "alt", title: "Victoria alternativa", pay: tagged2("altwin"), feed: [],
+        how: "ganar la partida directamente", feedHow: "" },
+      { id: "mill", title: "Moler la biblioteca", pay: tagged2("millwin"), feed: [],
+        how: "vaciar la biblioteca de tus oponentes", feedHow: "" }
+    ];
+    var combatPay = uniq(withTag("finisher").filter(function (x) { return !has(x, "drain") && !has(x, "altwin") && !has(x, "poison"); }));
+    var routes = ROUTES.filter(function (r) { return r.pay.length; }).map(function (r) {
+      return { id: r.id, title: r.title, how: r.how, feedHow: r.feedHow, pay: names(r.pay, 6), payN: r.pay.length, feed: names(r.feed, 5), feedN: r.feed.length,
+               strong: r.pay.length >= 2 || (r.pay.length >= 1 && r.feed.length >= 4) };
+    });
     var keyMana = [];
     if (cmdSink && cmd) keyMana.push(cmd.name);
     xspells.concat(sinks).forEach(function (x) { if (keyMana.indexOf(x.name) < 0 && keyMana.length < 5) keyMana.push(x.name); });
@@ -293,7 +320,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       sugg: sugg,
       interaction: interaction, removal: removal, counter: counter, wipe: wipe, protect: protect,
       finishers: names(finishers, 4), finisherN: finishers.length, wheels: wheels,
-      plan2: plan2,
+      plan2: plan2, wins: routes, combatPay: names(combatPay, 5),
       combatPlan: themes.some(function (t) { return ["tokens", "voltron", "counters", "tribal", "landfall", "gotall"].indexOf(t) >= 0; })
     };
   }
@@ -366,14 +393,28 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
 
   /* model: deck, an: Advisor.analyze result, edh: fetchEdhrec result or null,
    * pool: {lowername: cardEntry} for EDHREC cards looked up on Scryfall. */
-  function deckAdvice(model, an, edh, pool) {
+  // Commander brackets update, 14 December 2026.
+  function names(list, n) { return list.slice(0, n || 4).map(function (x) { return x.name; }); }
+  var GC_ADD = ["Griselbrand", "Sylvan Primordial", "Entomb", "Demonic Consultation", "Tainted Pact", "Displacer Kitten", "Mana Drain", "Mox Opal", "Mox Amber", "Gemstone Caverns"];
+  var GC_REMOVE = ["Biorhythm", "Coalition Victory", "Consecrated Sphinx", "Panoptic Mirror"];
+  var GC_FAST = ["Ancient Tomb", "Chrome Mox", "Gaea's Cradle", "Gemstone Caverns", "Grim Monolith", "Lion's Eye Diamond", "Mana Vault", "Mishra's Workshop", "Mox Amber", "Mox Diamond", "Mox Opal", "Serra's Sanctum"];
+  var EXTRA_TURNS = [];
+  // Fast mana outside the Game Changers list (keeps a deck out of bracket 1 only).
+  var FAST_MANA = ["Sol Ring", "Mana Crypt", "Jeweled Lotus", "Dark Ritual", "Lotus Petal", "Simian Spirit Guide", "Elvish Spirit Guide", "Mox Tantalite", "Chrome Mox", "Mana Vault", "Grim Monolith", "Cabal Ritual", "Rite of Flame", "Pyretic Ritual", "Desperate Ritual", "Seething Song", "Culling the Weak", "Mox Diamond", "Lion's Eye Diamond", "Ancient Tomb"];
+  var MLD = ["Armageddon", "Ravages of War", "Catastrophe", "Decree of Annihilation", "Jokulhaups", "Obliterate", "Ruination", "Sunder", "Winter Orb", "Static Orb", "Back to Basics", "Blood Moon", "Magus of the Moon", "Epicenter", "Wildfire", "Burning of Xinye", "Destructive Force", "Devastation", "Boom // Bust", "Impending Disaster", "Global Ruin", "Tectonic Break", "Hokori, Dust Drinker", "Rising Waters", "Tangle Wire", "Contamination", "Infernal Darkness", "Stasis"];
+
+  function deckAdvice(model, an, edh, pool, cb) {
     pool = pool || {};
     var themes = an.themes || [];
     var cmd = (model.commanderCards || []).map(function (c) { return c.name; });
     var cards = model.cards.filter(function (x) { return LANDS.indexOf(x.kind) < 0; });
     var inDeck = {};
     model.cards.concat(model.commanderCards || []).forEach(function (x) { inDeck[x.name.toLowerCase()] = 1; inDeck[x.name.split(" // ")[0].toLowerCase()] = 1; });
-    var gcN = model.cards.concat(model.commanderCards || []).filter(function (x) { return x.gc; }).length;
+    // Game Changers as of the 14 December 2026 update (Scryfall may lag behind).
+    var allCards = model.cards.concat(model.commanderCards || []);
+    var gcList = allCards.filter(function (x) { return (x.gc || GC_ADD.indexOf(x.name) >= 0) && GC_REMOVE.indexOf(x.name) < 0; });
+    var gcN = gcList.length;
+    var fastGc = gcList.filter(function (x) { return GC_FAST.indexOf(x.name) >= 0; });
     var tutors = cards.filter(function (x) { return (x.tags || []).indexOf("tutor") >= 0; }).length;
     var tips = [];
     function add(level, ic, title, text, list) { tips.push({ level: level, ic: ic, title: title, text: text, cards: list || [] }); }
@@ -513,8 +554,19 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       L("Tu plan pasa por tu comandante y solo tienes <b>") + protN + "</b> " + (protN === 1 ? L("carta") : L("cartas")) + L(" para protegerlo. Lo habitual en estos mazos son 4 a 6 (botas, escudos, contrahechizos o hechizos que den indestructible)."), best("protect", 3).map(chip));
 
     // ---- ways to win
-    if (!an.combatPlan && an.finisherN < 2) add("info", "crown", L("¿Cómo cierras la partida?"),
-      L("Encontré ") + (an.finisherN ? L("solo <b>") + an.finishers.join(", ") + "</b>" : L("pocas cartas")) + L(" que cierren la partida. Lo ideal son 3 o 4 formas claras de ganar con tu mesa normal."));
+    var wins = (an.wins || []).slice();
+    if (an.combatPlan || an.combatPay.length >= 2) wins.push({ id: "combat", title: "Combate", how: themes.indexOf("voltron") >= 0 ? "daño de comandante" : "remate con ataques", pay: an.combatPay, payN: an.combatPay.length, feed: [], feedN: 0, strong: an.combatPlan || an.combatPay.length >= 2 });
+    var strongN = wins.filter(function (w) { return w.strong; }).length;
+    if (wins.length) {
+      var lines = wins.map(function (w) {
+        return "<li><b>" + L(w.title) + "</b> (" + L(w.how) + ")" + (w.pay.length ? ": " + w.pay.join(", ") + (w.payN > w.pay.length ? "…" : ".") : ".") +
+          (w.feedN ? L(" Lo alimentan ") + w.feedN + " " + L(w.feedHow) + ": " + w.feed.join(", ") + (w.feedN > w.feed.length ? "…" : ".") : "") + "</li>";
+      }).join("");
+      add(strongN >= 2 ? "good" : strongN === 1 ? "info" : "warn", "crown", L("Formas de ganar"),
+        (strongN >= 2 ? L("Tu mazo tiene varias formas de cerrar la partida, y se apoyan entre ellas:") : strongN === 1 ? L("Tu mazo tiene una forma clara de ganar. Una segunda te ayuda cuando la primera no aparece o te la eliminan:") : L("Tus formas de ganar dependen de muy pocas cartas. Lo ideal son 3 o 4 cartas que cierren la partida con tu mesa normal:")) +
+        '<ul class="wins">' + lines + "</ul>");
+    } else add("warn", "crown", L("¿Cómo cierras la partida?"),
+      L("No encontré cartas que cierren la partida. Lo ideal son 3 o 4 formas claras de ganar con tu mesa normal."));
 
     // ---- curve
     var heavy = rated.filter(function (r) { return r.x.cmc >= 6; }).sort(function (a, b) { return a.score - b.score; });
@@ -522,11 +574,113 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       L("Tienes <b>") + heavy.length + L("</b> cartas de coste 6 o más. La guía sugiere quedarte con 3 o 4 realmente decisivas. Las que menos aportan") + (edh ? L(" según los mazos de tu comandante") : "") + ": <b>" + heavy.slice(0, 4).map(function (r) { return r.x.name; }).join(", ") + "</b>.");
 
     // ---- bracket
-    var br = gcN > 3 ? 4 : gcN > 0 ? 3 : 2;
-    add(gcN > 3 || tutors > 5 ? "warn" : "info", "book", L("Nivel de poder (bracket)"),
-      L("Tienes <b>") + gcN + "</b> " + (gcN === 1 ? "Game Changer" : "Game Changers") + L(" y <b>") + tutors + "</b> " + (tutors === 1 ? "tutor" : L("tutores")) + L(". Eso te ubica en <b>bracket ") + br + "</b>" + (br === 2 ? L(" o menos") : L(" o más")) +
-      (gcN > 3 ? L(". Para jugar en bracket 3, deja máximo 3 Game Changers.") : gcN === 0 ? L(". Si tu mesa juega bracket 3, puedes sumar hasta 3 Game Changers.") : ".") +
-      (tutors > 5 ? L(" Más de 5 tutores hace el mazo muy repetitivo para una mesa casual.") : "") + L(" (Los combos y la destrucción masiva de tierras también suben el nivel; eso no lo reviso.)"));
+    // ---- bracket and power level, following the method EDHcheck publishes
+    // (edhcheck.com/how-we-score) on top of the official 14 December 2026
+    // brackets: 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited.
+    var extraTurns = allCards.filter(function (x) { return (x.tags || []).indexOf("extraturn") >= 0 || EXTRA_TURNS.indexOf(x.name) >= 0; });
+    var mld = allCards.filter(function (x) { return MLD.indexOf(x.name) >= 0; });
+    var fastAny = allCards.filter(function (x) { return FAST_MANA.indexOf(x.name) >= 0 || GC_FAST.indexOf(x.name) >= 0; });
+    var combos = cb && cb.combos || [];
+    var counting = combos.filter(function (c) { return /^[RSP]$/.test(c.tag); });   // Ruthless, Spicy, Powerful
+    var two = counting.filter(function (c) { return c.cards.length <= 2 && !c.extra; });
+    var anyInf = combos.filter(function (c) { return /infinite/i.test(c.makes.join(" ")); });
+    // power, 0 to 10
+    var nonl = cards.length || 1;
+    var avgMv = cards.reduce(function (a, x) { return a + (x.cmc || 0) * (x.qty || 1); }, 0) / Math.max(1, cards.reduce(function (a, x) { return a + (x.qty || 1); }, 0));
+    var drawN0 = cards.filter(function (x) { return DRAW.indexOf(x.kind) >= 0; }).length;
+    var rampN0 = an.ramp ? an.ramp.effective : 0;
+    function cl(v) { return Math.max(0, Math.min(10, v)); }
+    var sub = {
+      tutor: cl(tutors * 0.9), combo: cl(counting.length * 3.2), gc: cl(gcN * 1.7),
+      curve: cl((4.4 - avgMv) / 2.2 * 10), draw: cl(drawN0 * 0.75), ramp: cl(rampN0 / nonl * 32), removal: cl(an.interaction * 0.75)
+    };
+    var W8 = { tutor: 18, combo: 15, gc: 15, curve: 12, draw: 12, ramp: 10, removal: 8 };   // salt (10%) is not measured here
+    var raw = 0, wsum = 0;
+    Object.keys(W8).forEach(function (k) { raw += sub[k] * W8[k]; wsum += W8[k]; });
+    raw = raw / wsum;
+    var engineN = cards.filter(function (x) { return (x.tags || []).some(function (t) { return themes.indexOf(t) >= 0; }); }).length;
+    raw += Math.min(0.8, engineN / 30 * 0.8) + Math.min(0.4, Math.max(0, an.interaction - 6) / 8 * 0.4);
+    if (raw > 6) raw = 6 + (raw - 6) * 1.3;
+    var power = Math.min(10, raw);
+    // bracket
+    var why = [], br;
+    if (mld.length || gcN > 6 || fastGc.length > 3) {
+      br = 5;
+      if (mld.length) why.push(L("tiene destrucción masiva de tierras (") + names(mld, 3).join(", ") + ")");
+      if (gcN > 6) why.push(L("tiene más de 6 Game Changers"));
+      if (fastGc.length > 3) why.push(L("tiene más de 3 cartas de maná rápido"));
+    } else if (gcN > 3 || fastGc.length || two.length || extraTurns.length > 1) {
+      br = 4;
+      if (fastGc.length) why.push(L("tiene maná rápido permanente (") + names(fastGc, 3).join(", ") + ")");
+      if (gcN > 3) why.push(L("tiene más de 3 Game Changers"));
+      if (two.length) why.push(L("tiene combos de 2 cartas (") + two.slice(0, 2).map(function (c) { return c.cards.join(" + "); }).join("; ") + ")");
+      if (extraTurns.length > 1) why.push(L("tiene más de un turno extra (") + names(extraTurns, 3).join(", ") + ")");
+      var hi = [gcN >= 5, fastGc.length >= 3, tutors >= 5, two.length > 0, power >= 8.5].filter(Boolean).length;
+      if ((two.length || power >= 8.5) && hi >= 3) { br = 5; why.push(L("y además junta varias señales de cEDH")); }
+    } else if (gcN > 0) br = 3;
+    else if (!fastAny.length && !extraTurns.length && !anyInf.length && power < 6.5) { br = 1; power = Math.min(power, 4.2); }
+    else {
+      br = 2;
+      if (fastAny.length) why.push(L("tiene maná rápido (") + names(fastAny, 2).join(", ") + ")");
+      if (extraTurns.length) why.push(L("tiene un turno extra"));
+      if (anyInf.length) why.push(L("tiene un combo infinito de 3 o más cartas"));
+      if (power >= 6.5) why.push(L("su poder es 6,5 o más"));
+    }
+    var BR_NAME = { 1: "Exhibition", 2: "Battlecruiser", 3: "Clash", 4: "High-Power", 5: "Unlimited" };
+    var pw = power.toFixed(1).replace(".", L.dec);
+    var brText = L("Según las reglas de brackets del 14 de diciembre de 2026 y el método de EDHcheck, tu mazo es <b>bracket ") + br + " · " + BR_NAME[br] +
+      L("</b> con poder <b>") + pw + "/10</b>" + (why.length ? L(", porque ") + why.join(L(" y ")) : "") + ". " +
+      L("Tienes <b>") + gcN + "</b> " + (gcN === 1 ? "Game Changer" : "Game Changers") + (gcN ? " (" + names(gcList, 6).join(", ") + ")" : "") +
+      L(", <b>") + tutors + "</b> " + (tutors === 1 ? "tutor" : L("tutores")) + L(" y coste promedio ") + avgMv.toFixed(2).replace(".", L.dec) + ".";
+    if (cb && !cb.failed) brText += combos.length
+      ? L(" Combos en tu lista (Commander Spellbook): ") + combos.slice(0, 4).map(function (c) { return "<b>" + c.cards.join(" + ") + "</b>" + (c.makes.length ? " → " + c.makes[0] : ""); }).join("; ") + (combos.length > 4 ? "…" : "") + "."
+      : L(" No encontré combos en tu lista (Commander Spellbook).");
+    else if (!cb) brText += L(" Buscando combos en Commander Spellbook…");
+    else brText += L(" No pude revisar combos (Commander Spellbook no respondió).");
+    if (br === 2) brText += L(" Para subir a bracket 3 (Clash) puedes sumar hasta 3 Game Changers que no sean de maná rápido.");
+    if (br === 3) brText += L(" En Clash no van combos de 2 cartas que busques armar, ni más de un turno extra.");
+    if (br === 4 && !mld.length && gcN <= 6) {
+      var down = [];
+      if (fastGc.length) down.push(L("sacar ") + names(fastGc, 3).join(", "));
+      if (gcN - fastGc.length > 3) down.push(L("dejar máximo 3 Game Changers"));
+      if (two.length) down.push(L("sacar una pieza de cada combo de 2 cartas"));
+      if (extraTurns.length > 1) down.push(L("dejar un solo turno extra"));
+      if (down.length) brText += L(" Para jugar en bracket 3 (Clash) tendrías que ") + down.join(L(" y ")) + ".";
+    }
+    add(br >= 4 ? "warn" : "info", "book", L("Nivel de poder (bracket)"), brText);
+    tips[tips.length - 1].power = { bracket: br, name: BR_NAME[br], power: power };
+
+    // ---- full breakdown, like EDHcheck's: combos and every signal behind the bracket
+    var TAGN = { R: L("Despiadado"), S: L("Picante"), P: L("Poderoso"), O: L("Curioso"), C: L("Básico"), E: L("Exhibición"), B: L("Prohibido") };
+    var bd = "";
+    if (cb && !cb.failed) {
+      bd += '<p class="sub">' + L("Combos en tu lista") + " (" + combos.length + L(", según Commander Spellbook):") + "</p>";
+      bd += combos.length ? '<ul class="combos">' + combos.slice(0, 12).map(function (c) {
+        var counts = /^[RSP]$/.test(c.tag);
+        return "<li><b>" + c.cards.join(" + ") + "</b>" + (c.extra ? L(" (y ") + c.extra + (c.extra === 1 ? L(" requisito más)") : L(" requisitos más)")) : "") +
+          (c.makes.length ? '<span class="mk">' + c.makes.join(" · ") + "</span>" : "") +
+          '<span class="ctag' + (counts ? " hot" : "") + '">' + (TAGN[c.tag] || c.tag) + (counts ? (c.cards.length <= 2 && !c.extra ? L(" · sube el bracket") : L(" · combo de 3+ cartas")) : "") + "</span></li>";
+      }).join("") + (combos.length > 12 ? "<li>… " + (combos.length - 12) + L(" más") + "</li>" : "") + "</ul>" : '<p class="hint">' + L("Ninguno.") + "</p>";
+    } else if (!cb) bd += '<p class="hint">' + L("Buscando combos en Commander Spellbook…") + "</p>";
+    else bd += '<p class="hint">' + L("No pude revisar combos (Commander Spellbook no respondió).") + "</p>";
+    var tutorList = cards.filter(function (x) { return (x.tags || []).indexOf("tutor") >= 0; });
+    var rows = [
+      ["Game Changers", gcList, L("máx. 3 en Clash, 6 en High-Power")],
+      [L("Maná rápido (Game Changer)"), fastGc, L("no va en Clash; máx. 3 en High-Power")],
+      [L("Otro maná rápido"), fastAny.filter(function (x) { return fastGc.indexOf(x) < 0; }), L("solo te saca del bracket 1")],
+      [L("Tutores"), tutorList, L("suben el poder, no el bracket")],
+      [L("Turnos extra"), extraTurns, L("máx. 1 hasta Clash")],
+      [L("Destrucción masiva de tierras"), mld, L("solo en Unlimited")]
+    ];
+    bd += '<p class="sub">' + L("Lo que mira el bracket:") + '</p><ul class="cats">' + rows.map(function (r) {
+      return "<li><b>" + r[0] + " · " + r[1].length + "</b> " + (r[1].length ? names(r[1], 8).join(", ") + (r[1].length > 8 ? "…" : "") : "—") + ' <span class="mk">(' + r[2] + ")</span></li>";
+    }).join("") + "</ul>";
+    var MET = [["tutor", L("Tutores")], ["combo", L("Combos")], ["gc", "Game Changers"], ["curve", L("Curva")], ["draw", L("Robo")], ["ramp", "Ramp"], ["removal", L("Interacción")]];
+    bd += '<p class="sub">' + L("Poder ") + pw + L("/10, por partes:") + '</p><div class="pbars">' + MET.map(function (m) {
+      return '<div class="pb"><span>' + m[1] + '</span><i style="--v:' + Math.round(sub[m[0]] * 10) + '%"></i><b>' + sub[m[0]].toFixed(1).replace(".", L.dec) + "</b></div>";
+    }).join("") + "</div>";
+    var brTip = tips.filter(function (t) { return t.power; })[0];
+    brTip.text += '<div class="bdown">' + bd + "</div>";
 
     var order = { bad: 0, warn: 1, info: 2, good: 3 };
     var first = tips.filter(function (t) { return t.pin; });
@@ -614,7 +768,9 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     [/^(engines?|value ?engines?|card ?engines?)$/, "Motores"]
   ];
   function catKey(name) {
-    var k = String(name).toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+    var k = String(name).toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/[^a-z0-9 ]+/g, " ")
+      .replace(/\b(effects?|pieces?|spells?|cards?|stuff|package|suite|nonsense|the)\b/g, " ").replace(/\s+/g, " ").trim();
+    if (!k) k = String(name).toLowerCase();
     for (var i = 0; i < CAT_SYN.length; i++) if (CAT_SYN[i][0].test(k)) return { key: "@" + i, label: L(CAT_SYN[i][1]) };
     var base = k.split(" ").map(function (w) { return w.length > 3 ? w.replace(/(ies)$/, "y").replace(/([^s])s$/, "$1") : w; }).join(" ");
     return { key: base, label: null };

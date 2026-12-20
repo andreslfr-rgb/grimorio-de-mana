@@ -324,6 +324,17 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     ["tutor",    function (c, t) { return /search your library for (?:a|an|up to one|two) (?!basic|land|[a-z ]*land card|Forest|Island|Swamp|Mountain|Plains)/i.test(t); }],
     // win conditions
     ["finisher", function (c, t) { return /you win the game|each opponent loses (?:\d+|X|half)|creatures you control get \+(?:\d|X)\/\+(?:\d|X) and gain trample|creatures you control get \+X\/\+X|extra combat|deals? damage equal to [^.]* to each opponent|infect|loses? the game/i.test(t); }],
+    // ways to win beyond combat (each one is a "route" in the advisor)
+    ["drawpunish", function (c, t) { return /whenever an? (?:opponent|player) draws? (?:a|their \w+) card[^.]*(?:damage|loses? \d+ life|lose \d+ life)/i.test(t); }],
+    ["groupdraw",  function (c, t) { return /(?:each|target) (?:player|opponent) draws|each player (?:shuffles|discards)[^.]*(?:then )?draws|draws? seven cards|that player draws (?:\w+ )?cards/i.test(t); }],
+    ["discardpunish", function (c, t) { return /whenever an? (?:opponent|player) discards (?:a|one or more) cards?[^.]*(?:damage|loses? \d+ life|lose \d+ life)/i.test(t); }],
+    ["discard",    function (c, t) { return /(?:each|target) (?:player|opponent) discards|each player discards|discards? (?:their|his or her) hand|that player discards/i.test(t); }],
+    ["poison",     function (c, t) { return /\binfect\b|\btoxic \d|poison counters?|\bpoisonous\b/i.test(t); }],
+    ["drain",      function (c, t) { return /whenever[^.]*(?:each opponent loses \d+ life|deals? \d+ damage to each opponent|target opponent loses \d+ life)|whenever an opponent loses life, you gain|whenever you gain life, (?:target|each) opponent loses/i.test(t); }],
+    ["spellburn",  function (c, t) { return /whenever you cast (?:an? )?(?:instant|sorcery|noncreature)[^.]*(?:damage to each opponent|each opponent loses)/i.test(t); }],
+    ["altwin",     function (c, t) { return /you win the game|(?:target|that) player loses the game|each opponent loses the game/i.test(t); }],
+    ["extraturn",  function (c, t) { return /takes? an extra turn|takes? (?:two|X) extra turns|extra turn after this one/i.test(t); }],
+    ["millwin",    function (c, t) { return /(?:target|each) (?:opponent|player) mills (?:\d+|X|half|cards equal)|mills? (?:\d{2}|half)/i.test(t); }],
     // themes
     ["tokens",   function (c, t) { return /creates? [^.]*(?:creature )?tokens?/i.test(t) && !/creates? (?:a|one|an|X|two|three)? ?(?:tapped )?(?:Treasure|Clue|Food|Blood|Map|Gold)/i.test(t.replace(/\n/g, " ")) || /(?:tokens? you control|for each (?:creature )?token)/i.test(t); }],
     ["counters", function (c, t) { return /\+1\/\+1 counters?|proliferate/i.test(t); }],
@@ -357,7 +368,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     }
     return false;
   }
-  var TAG_VERSION = 4;
+  var TAG_VERSION = 5;
   function power(c) { var p = parseInt(faces(c)[0].power || c.power, 10); return isNaN(p) ? null : p; }
   function tagCard(c) {
     var ty = faces(c).map(function (f) { return f.type_line || ""; }).join(" // ") || c.type_line || "";

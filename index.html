@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="Grimorio">
 <link rel="preload" href="fonts/cinzel.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <!-- Icon set (original line icons) -->
@@ -96,33 +96,25 @@
     </div>
 
     <div class="panel">
-      <div class="seg" role="tablist">
-        <button role="tab" class="seg-btn active" data-tab="text" aria-selected="true"><svg class="ic"><use href="#i-paste"/></svg>Pegar lista</button>
-        <button role="tab" class="seg-btn" data-tab="link" aria-selected="false"><svg class="ic"><use href="#i-link"/></svg>Link</button>
+      <div class="linkrow">
+        <div class="linkfield"><svg class="ic"><use href="#i-link"/></svg><input id="deckLink" type="url" inputmode="url" autocomplete="off" aria-label="Link de tu mazo" placeholder="Pega un link: Moxfield, Archidekt, ManaBox, Scryfall…"></div>
+        <button class="btn ghost" id="linkBtn" type="button">Importar</button>
       </div>
-
-      <div class="tabpane" data-pane="text">
-        <label class="field-label" for="deckText">Tu lista de Moxfield, ManaBox, Archidekt o texto simple</label>
-        <textarea id="deckText" rows="8" spellcheck="false" placeholder="Commander&#10;1 Atraxa, Praetors' Voice&#10;&#10;Deck&#10;1 Sol Ring&#10;1 Arcane Signet&#10;10 Forest&#10;..."></textarea>
-        <details class="howto">
-          <summary>¿Cómo copio mi lista?</summary>
-          <p><b>Moxfield:</b> abre tu mazo → <i>Más</i> (⋯) → <i>Exportar</i> → <i>Copiar texto plano</i>.</p>
-          <p><b>ManaBox:</b> abre el mazo → menú (⋯) → <i>Exportar</i> o <i>Compartir</i> → <i>Texto</i>.</p>
-          <p>Si tu lista no marca al comandante, lo detecto solo y lo puedes cambiar después.</p>
-        </details>
-      </div>
-
-      <div class="tabpane hidden" data-pane="link">
-        <label class="field-label" for="deckLink">Link de tu mazo en Moxfield o ManaBox</label>
-        <input id="deckLink" type="url" inputmode="url" placeholder="https://moxfield.com/decks/… o https://manabox.app/decks/…">
-        <p class="hint">Si el link no funciona, copia el texto de tu mazo en <i>Pegar lista</i>.</p>
-      </div>
+      <div class="ordiv"><span>o pega tu lista</span></div>
+      <textarea id="deckText" rows="8" spellcheck="false" aria-label="Tu lista" placeholder="1 Tu comandante&#10;&#10;1 Sol Ring&#10;1 Command Tower&#10;1 Arcane Signet&#10;…el resto de tu mazo"></textarea>
+      <p class="hint">Consejo: pon a tu comandante en la primera línea. Si me equivoco, lo puedes cambiar después.</p>
+      <details class="howto">
+        <summary>¿Cómo copio mi lista?</summary>
+        <p><b>Moxfield:</b> abre tu mazo → <i>Más</i> (⋯) → <i>Exportar</i> → <i>Copiar texto plano</i>.</p>
+        <p><b>ManaBox:</b> abre el mazo → menú (⋯) → <i>Exportar</i> o <i>Compartir</i> → <i>Texto</i>.</p>
+      </details>
 
       <label class="field-label" for="deckName">Nombre (opcional)</label>
       <input id="deckName" type="text" placeholder="Mi mazo">
 
       <button class="btn primary" id="importBtn"><svg class="ic"><use href="#i-sparkle"/></svg><span>Invocar mazo</span></button>
       <p class="status" id="importStatus" role="status" aria-live="polite"></p>
+      <p class="sources"><span>Links de:</span><i style="--c:#e8743b">Moxfield</i><i style="--c:#3ecf8e">Archidekt</i><i style="--c:#b57bff">ManaBox</i><i style="--c:#4f8dff">Scryfall</i><i style="--c:#ff5a5a">Deckbox</i><i style="--c:#a9b8cc">TappedOut</i><i style="--c:#f2c46b">MTGGoldfish</i></p>
       <button class="btn ghost" id="demoBtn">Probar con un mazo genérico</button>
     </div>
 
@@ -259,10 +251,10 @@
 
 <div class="tooltip hidden" id="tooltip" role="tooltip"></div>
 
-<script src="i18n.js?v=15"></script>
-<script src="sim.js?v=15"></script>
-<script src="deck.js?v=15"></script>
-<script src="advisor.js?v=15"></script>
-<script src="app.js?v=15"></script>
+<script src="i18n.js?v=16"></script>
+<script src="sim.js?v=16"></script>
+<script src="deck.js?v=16"></script>
+<script src="advisor.js?v=16"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

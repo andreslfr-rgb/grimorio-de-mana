@@ -13,6 +13,10 @@
  *       -> Moxfield's deck JSON (used to import a deck from its link)
  *   /manabox/deck/<id>
  *       -> { name, text } plain decklist from a shared ManaBox link
+ *   /spellbook/list?url=<deck link on almost any site>
+ *       -> { main: [{ card, quantity }], commanders: [...] }
+ *   POST /spellbook/combos  (body: Commander Spellbook "find-my-combos" request)
+ *       -> { combos: [{ cards, extra, tag, makes }] }
  *   /moxfield/search?commander=Jalira, Master Polymorphist
  *       -> { decks: [{ id, name, views, hasPrimer, updated }] }
  *   /moxfield/primer/<publicId>
@@ -36,11 +40,16 @@ export default {
     const origin = request.headers.get("Origin") || "";
     const cors = {
       "Access-Control-Allow-Origin": ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
-      "Access-Control-Allow-Methods": "GET, OPTIONS",
-      "Access-Control-Allow-Headers": "Accept",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Accept, Content-Type",
       "Vary": "Origin"
     };
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+    const url0 = new URL(request.url);
+    if (request.method === "POST" && url0.pathname.replace(/\/+$/, "") === "/spellbook/combos") {
+      try { return withCors(await spellbook(request, ctx), cors); }
+      catch (e) { return withCors(json({ error: String(e && e.message || e) }, 502, {}), cors); }
+    }
     if (request.method !== "GET") return json({ error: "solo GET" }, 405, cors);
 
     const url = new URL(request.url);
@@ -104,6 +113,13 @@ async function route(url, env) {
   if (m) {
     const d = await moxJson(env, "/v3/decks/all/" + m[1]);
     return json(d);
+  }
+
+  if (p === "/spellbook/list") {
+    const u = (url.searchParams.get("url") || "").slice(0, 400);
+    if (!/^https?:\/\//.test(u)) return json({ error: "falta url" }, 400);
+    const d = await getJson("https://backend.commanderspellbook.com/card-list-from-url?url=" + encodeURIComponent(u));
+    return json({ main: d.main || [], commanders: d.commanders || [] });
   }
 
   m = p.match(/^\/manabox\/deck\/([A-Za-z0-9_-]{6,60})$/);
@@ -234,6 +250,33 @@ function unwrapAstro(v) {
 function decodeEntities(s) {
   return String(s).replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
     .replace(/&#(\d+);/g, (a, n) => String.fromCharCode(+n)).replace(/&amp;/g, "&");
+}
+
+// ---- Commander Spellbook: which combos are in a decklist (public data).
+async function spellbook(request, ctx) {
+  const body = await request.text();
+  if (body.length > 60000) throw new Error("lista muy larga");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+  const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+  const key = new Request("https://grimorio.cache/spellbook/" + hex);
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const r = await fetch("https://backend.commanderspellbook.com/find-my-combos", {
+    method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json", "User-Agent": UA }, body
+  });
+  if (!r.ok) throw new Error("Spellbook respondió " + r.status);
+  const d = await r.json();
+  const combos = ((d.results && d.results.included) || []).map(v => ({
+    cards: (v.uses || []).map(u => u.card && u.card.name).filter(Boolean),
+    extra: (v.requires || []).length, tag: v.bracketTag || "",
+    makes: (v.produces || []).map(p => p.feature && p.feature.name).filter(Boolean).slice(0, 3)
+  }));
+  const res = json({ combos });
+  const copy = new Response(res.clone().body, res);
+  copy.headers.set("Cache-Control", "public, max-age=" + TTL);
+  ctx.waitUntil(cache.put(key, copy));
+  return res;
 }
 
 // Moxfield primers are Markdown; keep plain text.
