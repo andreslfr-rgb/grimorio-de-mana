@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="Grimorio">
 <link rel="preload" href="fonts/cinzel.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <!-- Icon set (original line icons) -->
@@ -146,10 +146,6 @@
       <select id="cmdrPick"></select>
     </label>
 
-    <div class="pdfrow" id="pdfRow">
-      <button class="btn ghost" id="pdfBtn" disabled><svg class="ic"><use href="#i-download"/></svg><span id="pdfLabel">Preparando el PDF…</span></button>
-    </div>
-
     <div class="comp" id="composition"></div>
 
     <section class="panel sliders" id="secAdjust">
@@ -240,6 +236,9 @@
       <p>El simulador es el del proyecto <i>commander-land-sim</i> (licencia MIT), que da los mismos números que su versión en Python. Los datos de las cartas vienen de Scryfall. Las partidas se juegan en tu dispositivo. Para leer tus cartas y darte sugerencias, la app consulta Scryfall, EDHREC y Archidekt (solo con los nombres de las cartas).</p>
       <p class="hint">Grimorio de Maná no está afiliado a Wizards of the Coast. Magic: The Gathering es marca de Wizards of the Coast. Imágenes de cartas vía Scryfall.</p>
     </details>
+    <div class="pdfrow" id="pdfRow">
+      <button class="btn" id="pdfBtn" disabled><svg class="ic"><use href="#i-download"/></svg><span id="pdfLabel">Preparando el PDF…</span></button>
+    </div>
     <p class="print-only print-foot" id="printFoot"></p>
   </section>
 </main>
@@ -254,11 +253,11 @@
 
 <div class="tooltip hidden" id="tooltip" role="tooltip"></div>
 
-<script src="i18n.js?v=17"></script>
-<script src="sim.js?v=17"></script>
-<script src="deck.js?v=17"></script>
-<script src="mana.js?v=17"></script>
-<script src="advisor.js?v=17"></script>
-<script src="app.js?v=17"></script>
+<script src="i18n.js?v=18"></script>
+<script src="sim.js?v=18"></script>
+<script src="deck.js?v=18"></script>
+<script src="mana.js?v=18"></script>
+<script src="advisor.js?v=18"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

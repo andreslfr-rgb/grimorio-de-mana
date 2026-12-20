@@ -395,7 +395,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=17");
+    var w = new Worker("worker.js?v=18");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -1252,7 +1252,7 @@
   }
   var pdfLibs = null;
   function loadPdfLibs() {
-    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=17"), loadScript("vendor/jspdf.umd.min.js?v=17")])
+    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=18"), loadScript("vendor/jspdf.umd.min.js?v=18")])
       .catch(function (e) { pdfLibs = null; throw e; });
     return pdfLibs;
   }
@@ -1311,10 +1311,13 @@
         return el.offsetHeight > 0 && getComputedStyle(el).display !== "none";
       });
       var shots = [], width = 0;
-      var ratio = Math.min(2, window.devicePixelRatio || 1.5);
       return blocks.reduce(function (pr, el) {
         return pr.then(function () {
-          return window.htmlToImage.toJpeg(el, { quality: 0.9, pixelRatio: ratio, backgroundColor: BG, cacheBust: false,
+          // Sharp text: 3x, but keep each picture under ~16 million pixels
+          // (the canvas limit on iPhone and some Android phones).
+          var area = Math.max(1, el.offsetWidth * el.offsetHeight);
+          var ratio = Math.max(1, Math.min(3, Math.sqrt(16e6 / area)));
+          return window.htmlToImage.toJpeg(el, { quality: 0.95, pixelRatio: ratio, backgroundColor: BG, cacheBust: false,
             filter: function (n) { return !(n.classList && (n.classList.contains("pdfrow"))); } })
             .then(function (url) { var w = el.offsetWidth, h = el.offsetHeight; width = Math.max(width, w); shots.push({ url: url, w: w, h: h }); });
         });

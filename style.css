@@ -680,7 +680,7 @@ table.data th { color: var(--ink-2); font-weight: 600; letter-spacing: .04em; }
 }
 
 /* ---------------------------------------------------------------- PDF (print) */
-.pdfrow { display: flex; justify-content: center; margin: 4px 0 18px; }
+.pdfrow { display: flex; justify-content: center; margin: 22px 0 28px; }
 .pdfrow .btn { width: auto; padding-left: 22px; padding-right: 22px; }
 .pdfrow .btn:disabled { opacity: .55; cursor: progress; }
 .print-only { display: none; }
@@ -766,3 +766,14 @@ table.data th { color: var(--ink-2); font-weight: 600; letter-spacing: .04em; }
 .pod { margin: 0 0 12px; padding: 10px 12px; border: 1px solid rgba(111, 216, 255, .2); background: rgba(111, 216, 255, .04); font-size: 13px; color: var(--ink-2, #b9c6d6); }
 .pod b { color: var(--ink-1, #e6eef8); }
 .saved .pw { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px solid rgba(111, 216, 255, .3); border-radius: 999px; font-size: 11px; color: #8fe3ff; }
+
+/* PDF export: some browsers lose the size of the 8 corner gradients when
+ * the page is copied into a picture, and paint them over the whole panel
+ * (flat cyan). While exporting, corners become plain borders and every panel
+ * gets a solid dark background, so the PDF reads like the app everywhere. */
+html.exporting { --corners: linear-gradient(transparent, transparent); --bk: transparent; }
+html.exporting .panel { background: linear-gradient(180deg, #0e1a2e, #0a1222) !important; border: 1px solid #22405f !important; box-shadow: none !important; }
+html.exporting .kpi, html.exporting .curve-card, html.exporting .stat { background: #0c1628 !important; border: 1px solid #22405f !important; box-shadow: none !important; }
+html.exporting .hero::before { display: none !important; }
+html.exporting .tips > li { background: #0b1424 !important; box-shadow: none !important; }
+html.exporting .ring::after { box-shadow: none !important; }
