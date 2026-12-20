@@ -410,7 +410,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=22");
+    var w = new Worker("worker.js?v=23");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -976,6 +976,7 @@
   function fillLandUp() {
     var box = document.querySelector("#manaBase .landup");
     if (!box || !state.cur) return;
+    if (!ck) { ckGet(fillLandUp); if (ckBusy) return; }
     var m = state.cur.model, ids = base().colors || "", def = box.dataset.def, spare = box.dataset.spare;
     var key = ids + "|" + def + "|" + m.cards.length;
     function draw(list) {
@@ -986,7 +987,7 @@
         var prod = (c.produced_mana || []).filter(function (x) { return ids.indexOf(x) >= 0; });
         var any = /any color/i.test(c.oracle_text || "");
         var hit = def.split("").filter(function (x) { return any || prod.indexOf(x) >= 0; }).length;
-        return { c: c, hit: hit, ok: any || prod.length >= 2, usd: parseFloat((c.prices || {}).usd || "999") };
+        return { c: c, hit: hit, ok: any || prod.length >= 2, usd: ckPrice(c.name) != null ? ckPrice(c.name) : parseFloat((c.prices || {}).usd || "999") };
       }).filter(function (x) { return x.ok && x.hit; });
       var tiers = [[0, 5, L("Menos de US$5")], [5, 20, L("Entre US$5 y US$20")], [20, 40, L("Entre US$20 y US$40")]];
       var BASIC = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" };
@@ -1002,7 +1003,7 @@
     }
     if (luMem[key]) return draw(luMem[key]);
     box.innerHTML = '<span class="sub">' + L("Buscando tierras que arreglen tus colores…") + "</span>";
-    var q = "t:land -t:basic f:commander usd<40 id<=" + ids + " (" + def.split("").map(function (x) { return "produces:" + x; }).join(" or ") + ")";
+    var q = "t:land -t:basic f:commander usd<60 id<=" + ids + " (" + def.split("").map(function (x) { return "produces:" + x; }).join(" or ") + ")";
     fetch("https://api.scryfall.com/cards/search?order=edhrec&q=" + encodeURIComponent(q), { headers: { Accept: "application/json" } })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) { luMem[key] = d.data || []; }, function () { luMem[key] = []; })
@@ -1242,6 +1243,29 @@
   function cardLink(name, img, note) {
     return '<button class="cchip" data-img="' + esc(img || "") + '" data-name="' + esc(name) + '"><b>' + esc(name) + "</b>" + (note ? "<span>" + esc(note) + "</span>" : "") + "</button>";
   }
+  // ---- prices: Card Kingdom retail (cheapest non-foil copy), rebuilt daily by
+  // a GitHub Action into data/ck.json. Scryfall's price is only the fallback.
+  var ck = null, ckBusy = false;
+  function ckGet(done) {
+    if (ck || ckBusy) return;
+    ckBusy = true;
+    fetch("data/ck.json?d=" + new Date().toISOString().slice(0, 10)).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { ck = d && d.p ? d : { p: {} }; }, function () { ck = { p: {}, failed: true }; })
+      .then(function () { ckBusy = false; done(); });
+  }
+  function ckPrice(name) {
+    if (!ck || !name) return null;
+    var n = String(name).toLowerCase(), v = ck.p[n];
+    if (v == null && n.indexOf(" // ") > 0) v = ck.p[n.split(" // ")[0]];
+    return v == null ? null : v;
+  }
+  function ckApply(list) {
+    (list || []).forEach(function (x) {
+      if (!x) return;
+      var v = ckPrice(x.name);
+      if (v != null) { x.usd = v; x.ck = 1; } else x.ck = 0;
+    });
+  }
   function renderDeckAdvice(an) {
     var ul = $("deckTips"), sec = $("secDeck");
     if (!ul) return;
@@ -1257,6 +1281,11 @@
     if (!cb) cbGet(m, function () { if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
     var salt = saltLoad();
     if (!salt) saltGet(function () { if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
+    if (!ck) ckGet(function () { if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
+    else {
+      ckApply(m.cards); ckApply(m.commanderCards);
+      ckApply(Object.keys(got.pool).map(function (k) { return got.pool[k]; }));
+    }
     var tips0 = A.deckAdvice(m, an, got.edh, got.pool, cb, { salt: salt && salt.map, rampN: state.cur.adj.ramp });
     var rp = tips0.report;
     var tips = tips0.filter(function (t) { return t.sec !== "power"; });
@@ -1556,7 +1585,7 @@
   }
   var pdfLibs = null;
   function loadPdfLibs() {
-    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=22"), loadScript("vendor/jspdf.umd.min.js?v=22")])
+    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=23"), loadScript("vendor/jspdf.umd.min.js?v=23")])
       .catch(function (e) { pdfLibs = null; throw e; });
     return pdfLibs;
   }

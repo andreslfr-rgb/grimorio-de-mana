@@ -880,7 +880,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       });
       report.price = total;
       add("info", "coin", L("Precio del mazo"),
-        L("Tu mazo cuesta cerca de <b>") + money(total) + L("</b> (precios de Scryfall en dólares, de la edición que trae tu lista o la más común)") +
+        L("Tu mazo cuesta cerca de <b>") + money(total) + L("</b> (precio de venta de Card Kingdom en dólares, la copia no foil más barata)") +
         (landCost >= 50 ? L(", de los cuales ") + money(landCost) + L(" son tierras") : "") + ". " +
         (dear.length ? L("Las más caras: ") + dear.slice(0, 5).map(function (x) { return x.name + " (" + money(x.usd) + ")"; }).join(", ") + "." : "") +
         (cheapSwaps.length ? L(" Si quieres bajar el costo, estas cartas hacen el mismo trabajo por mucho menos:") : ""));

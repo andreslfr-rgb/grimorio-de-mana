@@ -762,7 +762,7 @@
     "% de los mazos": "% of decks",
     "Precio del mazo": "Deck price",
     "Tu mazo cuesta cerca de <b>": "Your deck costs about <b>",
-    "</b> (precios de Scryfall en dólares, de la edición que trae tu lista o la más común)": "</b> (Scryfall prices in dollars, for your list's printing or the most common one)",
+    "</b> (precio de venta de Card Kingdom en dólares, la copia no foil más barata)": "</b> (Card Kingdom retail price in dollars, cheapest non-foil copy)",
     ", de los cuales ": ", of which ",
     " son tierras": " is lands",
     "Las más caras: ": "The most expensive: ",
