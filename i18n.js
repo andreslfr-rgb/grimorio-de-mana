@@ -541,6 +541,7 @@
     "Stax": "Stax",
     "Combo": "Combo",
     "Motores": "Engines",
+    "Ver en Scryfall": "See on Scryfall",
     " (la simulación rinde mejor con ": " (the simulation scores best with ",
     ". La simulación rinde más con ": ". The simulation scores best with ",
     ", pero recomiendo ": ", but I recommend ",

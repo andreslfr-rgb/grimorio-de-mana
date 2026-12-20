@@ -874,3 +874,11 @@ html.exporting .sum-top > div, html.exporting .mb-grade, html.exporting .pw-num,
 #power .cvar .mk { margin-top: 0; }
 .sum-head { margin: 0 0 12px; font-size: 16px; line-height: 1.5; color: #e6eef8; }
 .sum-head b { color: #8fe3ff; }
+/* card names you can tap or hover */
+.cref { cursor: pointer; color: inherit; border-bottom: 1px dotted rgba(143, 227, 255, .7); transition: color .15s, border-color .15s; }
+.cref:hover, .cref:focus-visible { color: #bff0ff; border-bottom-color: #bff0ff; outline: none; }
+.cardpeek { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.cardpeek .btn { width: auto; padding: 10px 20px; }
+.hoverpeek { position: fixed; z-index: 70; width: 240px; pointer-events: none; }
+.hoverpeek img { width: 100%; border-radius: 11px; box-shadow: 0 0 0 1px rgba(191, 240, 255, .5), 0 18px 50px #000; background: #0c1628; aspect-ratio: 488 / 680; }
+html.exporting .cref { border-bottom: 0; }

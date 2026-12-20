@@ -410,7 +410,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=21");
+    var w = new Worker("worker.js?v=22");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -1291,8 +1291,7 @@
     });
     ul.querySelectorAll(".cchip").forEach(function (b) {
       b.addEventListener("click", function () {
-        if (b.dataset.img) peek(b.dataset.img);
-        else window.open("https://scryfall.com/search?q=" + encodeURIComponent('!"' + b.dataset.name + '"'), "_blank", "noopener");
+        peek(b.dataset.img || cardImg(b.dataset.name), b.dataset.name);
       });
     });
   }
@@ -1384,12 +1383,129 @@
       box.appendChild(det);
     });
   }
-  function peek(src) {
-    if (!src) return;
-    var d = el("div", "cardpeek", '<img alt="" src="' + esc(src) + '">');
-    d.addEventListener("click", function () { d.remove(); });
+  function scryUrl(name) { return "https://scryfall.com/search?q=" + encodeURIComponent('!"' + name + '"'); }
+  function cardImg(name) { return "https://api.scryfall.com/cards/named?format=image&version=normal&exact=" + encodeURIComponent(name); }
+  function peek(src, name) {
+    if (!src && !name) return;
+    hideHover();
+    var d = el("div", "cardpeek", '<img alt="' + esc(name || "") + '" src="' + esc(src || cardImg(name)) + '">' +
+      (name ? '<a class="btn ghost" href="' + esc(scryUrl(name)) + '" target="_blank" rel="noopener">' + L("Ver en Scryfall") + "</a>" : ""));
+    d.addEventListener("click", function (e) { if (!e.target.closest("a")) d.remove(); });
     document.body.appendChild(d);
   }
+
+  // ---- every card name in the grimoire shows the card: hover on a computer,
+  // one tap on a phone (with a link to Scryfall).
+  var crefRe = null, crefKey = "", crefImg = {};
+  function knownCards() {
+    var names = {}, m = state.cur && state.cur.model;
+    if (!m) return names;
+    function add(n, img) { if (n && n.length >= 3 && !names[n]) names[n] = img || ""; }
+    m.cards.concat(m.commanderCards || []).forEach(function (x) {
+      add(x.name, x.img);
+      if (x.name.indexOf(" // ") > 0) add(x.name.split(" // ")[0], x.img);
+    });
+    (m.commanderCards || []).forEach(function (c) { var short = c.name.split(",")[0]; if (short !== c.name && short.length >= 4) add(short, c.img); });
+    var got = edhLoad(edhKey(m));
+    if (got && got.pool) Object.keys(got.pool).forEach(function (k) { add(got.pool[k].name, got.pool[k].img); });
+    var cb = cbLoad(m);
+    if (cb) (cb.combos || []).concat(cb.near || []).forEach(function (c) { (c.cards || []).forEach(function (n) { add(n); }); });
+    return names;
+  }
+  function linkCards(root) {
+    if (!root || !state.cur || state.cur.generic) return;
+    var names = knownCards(), list = Object.keys(names);
+    if (!list.length) return;
+    var key = list.length + "|" + list[0] + "|" + list[list.length - 1];
+    if (key !== crefKey) {
+      crefKey = key; crefImg = names;
+      list.sort(function (a, b) { return b.length - a.length; });
+      crefRe = new RegExp("(^|[^A-Za-z0-9'])(" + list.map(function (n) { return n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|") + ")(?![A-Za-z0-9])", "g");
+    }
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) {
+        var p = n.parentNode;
+        if (!n.nodeValue || n.nodeValue.length < 3) return NodeFilter.FILTER_REJECT;
+        if (p.closest("button, a, input, textarea, select, svg, .cref, .cchip, #cardGroups, .slider, .hero, script, style, option, label")) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    var nodes = [], n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    nodes.forEach(function (t) {
+      var txt = t.nodeValue;
+      crefRe.lastIndex = 0;
+      if (!crefRe.test(txt)) return;
+      crefRe.lastIndex = 0;
+      var frag = document.createDocumentFragment(), last = 0, mm;
+      while ((mm = crefRe.exec(txt))) {
+        var start = mm.index + mm[1].length;
+        if (start > last) frag.appendChild(document.createTextNode(txt.slice(last, start)));
+        var sp = document.createElement("span");
+        sp.className = "cref"; sp.tabIndex = 0; sp.setAttribute("role", "button");
+        sp.textContent = mm[2];
+        frag.appendChild(sp);
+        last = start + mm[2].length;
+      }
+      if (last < txt.length) frag.appendChild(document.createTextNode(txt.slice(last)));
+      t.parentNode.replaceChild(frag, t);
+    });
+  }
+  function crefName(elx) {
+    var n = elx.textContent;
+    var m = state.cur && state.cur.model;
+    if (m) (m.commanderCards || []).forEach(function (c) { if (c.name.split(",")[0] === n) n = c.name; });
+    return n;
+  }
+  var hoverBox = null, HOVER = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  function hideHover() { if (hoverBox) hoverBox.classList.add("hidden"); }
+  document.addEventListener("click", function (e) {
+    var c = e.target.closest && e.target.closest(".cref");
+    if (!c) return;
+    var n = crefName(c);
+    peek(crefImg[n] || cardImg(n), n);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    var c = e.target.closest && e.target.closest(".cref");
+    if (c) { var n = crefName(c); peek(crefImg[n] || cardImg(n), n); }
+  });
+  if (HOVER) {
+    document.addEventListener("mouseover", function (e) {
+      var c = e.target.closest && e.target.closest(".cref, .cchip");
+      if (!c) return;
+      var n = c.classList.contains("cchip") ? c.dataset.name : crefName(c);
+      var src = (c.dataset && c.dataset.img) || crefImg[n] || cardImg(n);
+      if (!hoverBox) { hoverBox = el("div", "hoverpeek hidden", "<img alt=\"\">"); document.body.appendChild(hoverBox); }
+      var img = hoverBox.querySelector("img");
+      if (img.getAttribute("src") !== src) img.setAttribute("src", src);
+      var r = c.getBoundingClientRect(), W = 240, H = 335;
+      var x = r.right + 12 + W > window.innerWidth ? Math.max(8, r.left - W - 12) : r.right + 12;
+      var y = Math.min(window.innerHeight - H - 8, Math.max(8, r.top - 40));
+      hoverBox.style.left = x + "px"; hoverBox.style.top = y + "px";
+      hoverBox.classList.remove("hidden");
+    });
+    document.addEventListener("mouseout", function (e) {
+      var c = e.target.closest && e.target.closest(".cref, .cchip");
+      if (c && !(e.relatedTarget && c.contains(e.relatedTarget))) hideHover();
+    });
+    document.addEventListener("scroll", hideHover, { passive: true });
+  }
+  var linkTimer = null, linkObs = null;
+  function watchCardNames() {
+    var root = $("viewDeck");
+    if (!root || !window.MutationObserver) return;
+    linkObs = new MutationObserver(function () {
+      clearTimeout(linkTimer);
+      linkTimer = setTimeout(function () {
+        linkObs.disconnect();
+        try { linkCards(root); } catch (e) { /* never break the page for this */ }
+        linkObs.observe(root, { childList: true, subtree: true });
+      }, 120);
+    });
+    linkObs.observe(root, { childList: true, subtree: true });
+  }
+  watchCardNames();
 
   // ================================================================ dock
   var dockLinks = Array.prototype.slice.call(document.querySelectorAll("#dock a, #topnav a"));
@@ -1440,7 +1556,7 @@
   }
   var pdfLibs = null;
   function loadPdfLibs() {
-    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=21"), loadScript("vendor/jspdf.umd.min.js?v=21")])
+    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=22"), loadScript("vendor/jspdf.umd.min.js?v=22")])
       .catch(function (e) { pdfLibs = null; throw e; });
     return pdfLibs;
   }
