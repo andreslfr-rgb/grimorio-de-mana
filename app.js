@@ -363,7 +363,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=12");
+    var w = new Worker("worker.js?v=13");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -1023,6 +1023,45 @@
     dockLinks.forEach(function (a) { a.classList.toggle("on", a === on); });
   }
   document.addEventListener("scroll", spy, { passive: true });
+
+  // ================================================================ PDF
+  // The PDF is the page itself, printed with the print styles in style.css
+  // (the phone's print screen offers "Save as PDF"). The button waits until
+  // the simulation, the land chart and the deck advice have all finished.
+  function pdfReady() {
+    if ($("viewDeck").classList.contains("hidden")) return false;
+    if ($("simBar").classList.contains("busy")) return false;
+    if (document.querySelector("#viewDeck .chart.busy")) return false;
+    if (!$("chartSweep").innerHTML) return false;
+    var adv = state.cur && !state.cur.generic;
+    if (adv && (document.querySelector("#deckTips .loading, #deckTips .loadingp") || !$("deckTips").children.length)) return false;
+    return true;
+  }
+  setInterval(function () {
+    var ok = pdfReady(), b = $("pdfBtn");
+    if (b.disabled === !ok) return;
+    b.disabled = !ok;
+    $("pdfLabel").textContent = ok ? L("Descargar grimorio en PDF") : L("Preparando el PDF…");
+  }, 700);
+  $("pdfBtn").addEventListener("click", function () {
+    if (!pdfReady()) return;
+    var title = document.title;
+    var who = $("heroName").textContent.trim();
+    var d = new Date();
+    $("printFoot").textContent = L("Grimorio de Maná") + " · " + d.toLocaleDateString(L("es-CL")) + " · andreslfr-rgb.github.io/grimorio-de-mana";
+    document.title = L("Grimorio") + " - " + who;
+    var opened = [];
+    document.querySelectorAll("#viewDeck details.about:not([open]), #cardGroups details:not([open])").forEach(function (x) { x.open = true; opened.push(x); });
+    document.documentElement.classList.add("printing");
+    function done() {
+      document.title = title;
+      opened.forEach(function (x) { x.open = false; });
+      document.documentElement.classList.remove("printing");
+      window.removeEventListener("afterprint", done);
+    }
+    window.addEventListener("afterprint", done);
+    setTimeout(function () { window.print(); }, 60);
+  });
 
   // ================================================================ install
   var deferred = null;

@@ -678,3 +678,40 @@ table.data th { color: var(--ink-2); font-weight: 600; letter-spacing: .04em; }
   .brand-text { font-size: 14px; letter-spacing: .12em; }
   .top-r .pill { padding: 7px 10px; }
 }
+
+/* ---------------------------------------------------------------- PDF (print) */
+.pdfrow { display: flex; justify-content: center; margin: 4px 0 18px; }
+.pdfrow .btn { width: auto; padding-left: 22px; padding-right: 22px; }
+.pdfrow .btn:disabled { opacity: .55; cursor: progress; }
+.print-only { display: none; }
+
+@media print {
+  @page { size: A4; margin: 0; }
+  html, body {
+    background: #060a14 !important; color: var(--ink);
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  html { scroll-padding-top: 0; }
+  body { padding: 0 !important; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .reveal { opacity: 1 !important; transform: none !important; }
+  .sky, header.top, .dock, #viewImport, #secAdjust, .simbar, .cmdr-pick, .pdfrow, details.table-toggle,
+  #applyRec, .pxrow, .panel-head .pill, .toast { display: none !important; }
+  main { max-width: none !important; margin: 0 !important; padding: 12mm 11mm 10mm !important; }
+  .panel, .hero, .kpis, .comp { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .panel { box-shadow: none !important; }
+  .hero, .kpi, .chart, .rd-head, .meter, .tgts, .sugg, .quote, .swap, .curve-card, .stat, .cchip, .simlist a { break-inside: avoid; }
+  .tips > li { break-inside: auto; }
+  .panel:has(.chart) { break-inside: avoid; }
+  .chart .series path.line { stroke-dashoffset: 0 !important; }
+  .chart .series path.area { opacity: 1 !important; }
+  h2, .h2 { break-after: avoid; }
+  .panel { break-inside: auto; }
+  #secCharts, #secOracle, #secDeck, #secLibrary { break-before: page; }
+  details.about { break-before: page; }
+  details.about > summary { list-style: none; }
+  a { color: inherit; text-decoration: none; }
+  .print-only { display: block; }
+  .print-foot { margin-top: 18px; text-align: center; font-size: 10px; color: var(--ink-3); letter-spacing: .08em; }
+  select { appearance: none; -webkit-appearance: none; background: none !important; border: 0 !important; padding: 0 !important; color: var(--ink-2, #b9c6d6); }
+}
