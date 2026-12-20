@@ -410,7 +410,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=23");
+    var w = new Worker("worker.js?v=24");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -542,7 +542,7 @@
 
   var chartId = 0;
   function lineChart(box, series, opts) {
-    var W = 640, H = 290, m = { l: 44, r: 96, t: 14, b: 34 };
+    var W = 640, H = 300, m = { l: 56, r: 132, t: 14, b: 50 };
     var n = series[0].values.length, iw = W - m.l - m.r, ih = H - m.t - m.b, id = "g" + (++chartId);
     var x = function (i) { return m.l + (n === 1 ? 0 : i * iw / (n - 1)); };
     var y = function (v) { return m.t + ih - v * ih; };
@@ -553,11 +553,11 @@
     svg += '</defs><g class="grid">';
     [0, .25, .5, .75, 1].forEach(function (g) { svg += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(g) + '" y2="' + y(g) + '"/>'; });
     svg += '</g><g class="axis">';
-    [0, .25, .5, .75, 1].forEach(function (g) { svg += '<text x="' + (m.l - 8) + '" y="' + (y(g) + 4) + '" text-anchor="end">' + Math.round(g * 100) + "%</text>"; });
-    for (var i = 0; i < n; i++) svg += '<text x="' + x(i) + '" y="' + (H - m.b + 18) + '" text-anchor="middle">' + (i + 1) + "</text>";
+    [0, .25, .5, .75, 1].forEach(function (g) { svg += '<text x="' + (m.l - 8) + '" y="' + (y(g) + 6) + '" text-anchor="end">' + Math.round(g * 100) + "%</text>"; });
+    for (var i = 0; i < n; i++) svg += '<text x="' + x(i) + '" y="' + (H - m.b + 24) + '" text-anchor="middle">' + (i + 1) + "</text>";
     svg += '<text class="axis-title" x="' + (m.l + iw / 2) + '" y="' + (H - 2) + L('" text-anchor="middle">Turno</text></g>');
     var ends = series.map(function (s) { return { s: s, y: y(s.values[n - 1]) }; }).sort(function (a, b) { return a.y - b.y; });
-    for (i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
+    for (i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 22) ends[i].y = ends[i - 1].y + 22;
     series.forEach(function (s, k) {
       var d = s.values.map(function (v, i) { return (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); }).join(" ");
       var area = d + " L" + x(n - 1).toFixed(1) + " " + y(0) + " L" + x(0).toFixed(1) + " " + y(0) + " Z";
@@ -565,7 +565,7 @@
         '<path class="line" pathLength="1" d="' + d + '" stroke="' + s.color + '"/></g>';
     });
     ends.forEach(function (e) {
-      svg += '<text class="endlabel" x="' + (W - m.r + 8) + '" y="' + (e.y + 4) + '">' + esc(e.s.name) + " " + pct(e.s.values[n - 1]) + "</text>";
+      svg += '<text class="endlabel" x="' + (W - m.r + 8) + '" y="' + (e.y + 6) + '">' + esc(e.s.name) + " " + pct(e.s.values[n - 1]) + "</text>";
     });
     svg += '<line class="cross" x1="0" x2="0" y1="' + m.t + '" y2="' + (m.t + ih) + '" visibility="hidden"/><g class="dots"></g>';
     svg += '<rect x="' + m.l + '" y="' + m.t + '" width="' + iw + '" height="' + ih + '" fill="transparent" class="hit"/></svg>';
@@ -595,7 +595,7 @@
       "</tr></thead><tbody>" + rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table>";
   }
 
-  var COL_ORIG = "#c9932e", COL_ADJ = "#2c9fd0";
+  var COL_ORIG = "#e0a53a", COL_ADJ = "#3cb8ee", COL_OTHER = "#4f6382";
   function seriesFor(key) {
     var R = state.results;
     var s = [{ name: L("Tu mazo"), color: COL_ORIG, values: R.orig[key].slice(0, TURNS_SHOWN) }];
@@ -629,30 +629,35 @@
     var vals = rows.map(function (r) { return pace(r.r); });
     var vmin = Math.min.apply(null, vals), vmax = br.max;
     var floor = Math.max(0, Math.floor(vmin - Math.max(1, (vmax - vmin) * 0.8))), top = Math.ceil(vmax + 0.3);
-    var W = 640, H = 270, m = { l: 44, r: 12, t: 26, b: 40 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    var W = 640, H = 290, m = { l: 50, r: 12, t: 30, b: 52 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
     var bw = iw / rows.length, gap = 4;
     var y = function (v) { return m.t + ih - (v - floor) / (top - floor) * ih; };
     var svg = '<svg viewBox="0 0 ' + W + " " + H + L('" role="img" aria-label="Presión en mesa según cantidad de tierras"><defs>') +
-      '<linearGradient id="sbBest" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bff0ff"/><stop offset="1" stop-color="' + COL_ADJ + '"/></linearGradient></defs><g class="grid">';
+      '</defs><g class="grid">';
     var step = Math.max(1, Math.ceil((top - floor) / 4)), g;
     for (g = floor; g <= top; g += step) svg += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(g) + '" y2="' + y(g) + '"/>';
     svg += '</g><g class="axis">';
-    for (g = floor; g <= top; g += step) svg += '<text x="' + (m.l - 8) + '" y="' + (y(g) + 4) + '" text-anchor="end">' + g + "</text>";
+    for (g = floor; g <= top; g += step) svg += '<text x="' + (m.l - 8) + '" y="' + (y(g) + 6) + '" text-anchor="end">' + g + "</text>";
     svg += '<text class="axis-title" x="' + (m.l + iw / 2) + '" y="' + (H - 2) + L('" text-anchor="middle">Tierras en el mazo</text></g>');
     rows.forEach(function (r, i) {
       var v = pace(r.r), x0 = m.l + i * bw + gap / 2, w = bw - gap, yy = y(v), h = m.t + ih - yy;
       var isBest = r.lands === rec, inRange = r.lands >= br.lo && r.lands <= br.hi, isCur = r.lands === sw.current;
-      var fill = isBest ? "url(#sbBest)" : COL_ORIG, op = isBest ? 1 : inRange ? .9 : .4;
+      var isSim = r.lands === br.best && !isBest;
+      var fill = isBest ? COL_ADJ : isSim ? COL_ORIG : COL_OTHER, op = 1;
       var rad = Math.min(5, w / 2);
       svg += '<path class="bar" data-i="' + i + '" style="animation-delay:' + (i * 35) + 'ms" fill="' + fill + '" fill-opacity="' + op + '" d="M' + x0 + " " + (yy + h) + "V" + (yy + rad) + "Q" + x0 + " " + yy + " " + (x0 + rad) + " " + yy +
         "H" + (x0 + w - rad) + "Q" + (x0 + w) + " " + yy + " " + (x0 + w) + " " + (yy + rad) + "V" + (yy + h) + 'Z"/>';
       if (isCur) svg += '<rect x="' + (x0 - 1.5) + '" y="' + (yy - 1.5) + '" width="' + (w + 3) + '" height="' + (h + 1.5) + '" fill="none" stroke="#e6eef8" stroke-width="1.5" stroke-dasharray="4 3" rx="3"/>';
-      svg += '<text x="' + (x0 + w / 2) + '" y="' + (H - m.b + 16) + '" text-anchor="middle" fill="' + (isCur ? "#e6eef8" : "#71819a") + '" font-family="Inter, sans-serif" font-size="11"' + (isCur ? ' font-weight="700"' : "") + ">" + r.lands + "</text>";
+      svg += '<text x="' + (x0 + w / 2) + '" y="' + (H - m.b + 22) + '" text-anchor="middle" fill="' + (isCur ? "#e6eef8" : "#8fa0b8") + '" font-family="Inter, sans-serif" font-size="16"' + (isCur ? ' font-weight="700"' : "") + ">" + r.lands + "</text>";
       if (isBest) svg += '<text class="barlabel best" x="' + (x0 + w / 2) + '" y="' + (yy - 8) + (rec === br.best ? L('">★ Óptimo</text>') : L('">★ Recomendado</text>'));
       else if (isCur) svg += '<text class="barlabel" x="' + (x0 + w / 2) + '" y="' + (yy - 8) + L('">Actual</text>');
     });
     svg += "</svg>";
-    box.innerHTML = svg;
+    var key = '<div class="ckey"><span><i style="background:' + COL_ADJ + '"></i>' + (rec === br.best ? L("Recomendado (también el mejor de la simulación)") : L("Recomendado")) + "</span>" +
+      (rec !== br.best ? '<span><i style="background:' + COL_ORIG + '"></i>' + L("Mejor resultado de la simulación") + "</span>" : "") +
+      '<span><i style="background:' + COL_OTHER + '"></i>' + L("Otras cantidades") + "</span>" +
+      (rows.some(function (r) { return r.lands === sw.current; }) ? '<span><i class="cur"></i>' + L("Tu mazo hoy") + "</span>" : "") + "</div>";
+    box.innerHTML = svg + key;
     box.querySelectorAll(".bar").forEach(function (b) {
       function on(ev) {
         var r = rows[+b.dataset.i];
@@ -833,11 +838,12 @@
     // colours: demand vs supply, then the hardest card per colour
     if (ids.length >= 2) {
       var idn = MCk.identity(m, ids);
+      var idMax = Math.max.apply(null, idn.map(function (x) { return Math.max(x.demand, x.supply); }).concat([0.01]));
       html += '<p class="sub">' + L("Colores: lo que piden tus cartas y lo que dan tus tierras") + '</p><div class="ident">' + idn.map(function (x) {
         var off = x.demand - x.supply;
         return '<div class="idc" style="--c:' + CHEX[x.color] + '"><span class="pip">' + x.color + "</span><b>" + CNAME[x.color] + "</b>" +
-          '<div class="row2"><span>' + L("Piden") + "</span>" + bar(x.demand, CHEX[x.color]) + "<b>" + pct(x.demand) + "</b></div>" +
-          '<div class="row2"><span>' + L("Dan") + "</span>" + bar(x.supply, CHEX[x.color]) + "<b>" + pct(x.supply) + "</b></div>" +
+          '<div class="row2"><span>' + L("Piden") + "</span>" + bar(x.demand / idMax, "#8fa0b8") + "<b>" + pct(x.demand) + "</b></div>" +
+          '<div class="row2"><span>' + L("Dan") + "</span>" + bar(x.supply / idMax, CHEX[x.color]) + "<b>" + pct(x.supply) + "</b></div>" +
           '<span class="hint">' + x.pips + L(" símbolos · ") + x.lands + L(" tierras") + (off > 0.08 ? L(" · te faltan tierras de este color") : "") + "</span></div>";
       }).join("") + "</div>";
       var lines = cc.map(function (x) {
@@ -1585,7 +1591,7 @@
   }
   var pdfLibs = null;
   function loadPdfLibs() {
-    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=23"), loadScript("vendor/jspdf.umd.min.js?v=23")])
+    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=24"), loadScript("vendor/jspdf.umd.min.js?v=24")])
       .catch(function (e) { pdfLibs = null; throw e; });
     return pdfLibs;
   }
