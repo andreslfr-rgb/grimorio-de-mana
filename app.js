@@ -230,7 +230,11 @@
 
   function openDeck(deck) {
     state.cur = deck; state.results = null; state.sweep = null;
+    state.report = null; state.mb = null; state.tipsMana = null; state.tipsDeck = null; state.brSel = null;
     if (!deck.generic) saveSoon();
+    $("secPower").classList.toggle("hidden", !!deck.generic);
+    renderPower(null); renderSummary();
+    $("manaBase").innerHTML = '<p class="hint">' + L("Esperando la simulación…") + "</p>";
     $("kpis").innerHTML = "";
     renderHero(); renderComposition(); setupSliders(); renderCards();
     $("tColors").checked = !!deck.colors; $("tPrecise").checked = !!deck.precise;
@@ -297,6 +301,17 @@
       (state.cur.generic || total === 100 ? "" : L('<div class="s">Tu lista tiene ') + total + L(" cartas con el comandante. La simulación la ajusta a 99 + comandante quitando o repitiendo hechizos.</div>")) +
       ((state.cur.model.notFound || []).length ? L('<div class="s">No encontré en Scryfall: ') + esc(state.cur.model.notFound.join(", ")) + "</div>" : "") +
       "</div>";
+    if (!state.cur.generic) {
+      var TY = [["Land", L("Tierras")], ["Creature", L("Criaturas")], ["Planeswalker", "Planeswalkers"], ["Battle", L("Batallas")], ["Instant", L("Instantáneos")], ["Sorcery", L("Conjuros")], ["Artifact", L("Artefactos")], ["Enchantment", L("Encantamientos")]];
+      var tc = {}, tmax = 1;
+      state.cur.model.cards.forEach(function (x) {
+        var t = ["land", "tapland", "fetch"].indexOf(x.kind) >= 0 ? "Land" : (TY.filter(function (y) { return y[0] !== "Land" && new RegExp("\\b" + y[0] + "\\b").test(x.type || ""); })[0] || [null])[0];
+        if (t) { tc[t] = (tc[t] || 0) + (x.qty || 1); tmax = Math.max(tmax, tc[t]); }
+      });
+      html += L('<div class="curve-card types"><div class="l">Tipos de carta</div>') + TY.filter(function (y) { return tc[y[0]]; }).map(function (y) {
+        return '<div class="row2"><span>' + y[1] + "</span>" + bar(tc[y[0]] / tmax) + "<b>" + tc[y[0]] + "</b></div>";
+      }).join("") + "</div>";
+    }
     box.innerHTML = html;
   }
   function curveBy() {
@@ -395,7 +410,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=18");
+    var w = new Worker("worker.js?v=19");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -682,32 +697,7 @@
         tips[tips.length - 1].text += L(" Además tu mazo tiene necesidad de maná <b>") + an.levelName.toLowerCase() + L("</b>: el gráfico no cuenta el maná que gastas en habilidades, así que apunta a ") + br.hi + ".";
     }
 
-    // --- second opinion on lands (Karsten's 99-card formula) and colour sources
-    var MCk = window.ManaCheck;
-    if (MCk && !state.cur.generic && s.avg) {
-      var kl = MCk.karstenLands(s.avg, s), simRec = landRec(an), tp = MCk.tippingPoint(s.total || 99, adj.lands, s.avg);
-      var ktxt = L("La fórmula de Frank Karsten para mazos de 99 cartas (la que usa EDHcheck) pide <b>") + kl + L("</b> tierras para tu coste promedio (") + avg + L(") y tu ramp.");
-      if (simRec) ktxt += Math.abs(kl - simRec) <= 1 ? L(" Nuestra simulación pide <b>") + simRec + L("</b>: las dos coinciden.")
-        : L(" Nuestra simulación pide <b>") + simRec + L("</b>. Quédate con la simulación: juega tu mazo completo (tu robo, tus wheels y tu comandante), mientras que la fórmula es un promedio general.");
-      if (tp.turn) ktxt += L(" Con ") + adj.lands + L(" tierras tienes las ") + tp.need + L(" tierras de tu coste promedio el 90% de las veces desde el turno <b>") + tp.turn + "</b>.";
-      add(Math.abs(adj.lands - kl) >= 3 && simRec && Math.abs(adj.lands - simRec) >= 2 ? "warn" : "info", "land", L("Segunda opinión: fórmula de Karsten"), ktxt);
-      var cc = (s.colors || "").length >= 2 ? MCk.colorCheck(state.cur.model, s.colors) : [];
-      if (cc.length) {
-        var CN = { W: L("Blanco"), U: L("Azul"), B: L("Negro"), R: L("Rojo"), G: L("Verde") };
-        var short = cc.filter(function (x) { return x.card && x.sources < x.need; });
-        var lines = cc.map(function (x) {
-          if (!x.card) return "<li><b>" + CN[x.color] + "</b>: " + x.sources + L(" fuentes. Ninguna carta lo pide con urgencia.") + "</li>";
-          var pipTxt = new Array(x.pips + 1).join(x.color);
-          return "<li><b>" + CN[x.color] + "</b>: " + x.sources + L(" fuentes. Tu carta más exigente es ") + esc(x.card) + " (" + pipTxt + L(", la quieres en el turno ") + x.turn +
-            L("): para lanzarla a tiempo el 90% de las veces necesitas <b>") + x.need + L("</b> fuentes. Hoy la lanzas a tiempo el <b>") + pct(x.p) + "</b>.</li>";
-        }).join("");
-        add(short.length ? (short.some(function (x) { return x.p < 0.7; }) ? "warn" : "info") : "good", "prism", L("Fuentes de color"),
-          L("Cuento tierras, rocas y criaturas que dan cada color, y calculo la probabilidad exacta de tenerlo a tiempo (método de Karsten):") +
-          '<ul class="cats">' + lines + "</ul>" +
-          (short.length ? '<span class="landup" data-def="' + short.map(function (x) { return x.color; }).join("") + '" data-spare="' +
-            cc.filter(function (x) { return x.sources - x.need >= 2; }).map(function (x) { return x.color; }).join("") + '"></span>' : ""));
-      }
-    }
+    renderManaBase(a, s, adj, an);
 
     // --- mana on curve
     var t4 = a.on_curve_by_turn[3];
@@ -754,8 +744,6 @@
       var c4 = a.colors_by_t4;
       if (c4 < 0.85) add("warn", "prism", L("Colores"), L("Tienes todos tus colores en el turno 4 solo el <b>") + pct(c4) + L("</b> de las veces. Tienes ") + (s.allColorLands || 0) + L(" tierras que dan todos tus colores: más de esas, o ramp que busque tierras, lo arreglan."));
       else add("good", "prism", L("Colores"), L("Tienes todos tus colores en el turno 4 el <b>") + pct(c4) + L("</b> de las veces."));
-    } else if (s.colors && s.colors.length >= 3 && !state.cur.generic) {
-      add("info", "prism", L("Mazo de ") + s.colors.length + L(" colores"), L("Activa <b>Simular colores</b> para ver qué tan seguido tienes todos tus colores a tiempo."));
     }
     if (a.mull_any > 0.4) add("info", "cycle", L("Muchos mulligans"), L("Haces mulligan en el <b>") + pct(a.mull_any) + L("</b> de las partidas (el primero es gratis). Suele indicar pocas tierras o poco ramp barato."));
 
@@ -773,13 +761,207 @@
       return '<li style="--tone:' + LV.tone + ";--d:" + i + '"><span class="tic">' + icon(t.ic) + '</span><div><span class="tt">' + t.title +
         '<span class="tag">' + LV.tag + "</span></span><p>" + t.text + "</p></div></li>";
     }).join("");
+    state.tipsMana = tips;
+    renderSummary();
+  }
+
+  // ================================================================ mana base (EDHcheck-style, with our own simulation)
+  var CNAME = { W: L("Blanco"), U: L("Azul"), B: L("Negro"), R: L("Rojo"), G: L("Verde") };
+  var CHEX = { W: "#f3ead2", U: "#5ab4f0", B: "#a58bc9", R: "#f0795a", G: "#5fc48a" };
+  function bar(v, tone) { return '<i class="bar2"><b style="width:' + Math.max(0, Math.min(100, v * 100)).toFixed(1) + "%" + (tone ? ";background:" + tone : "") + '"></b></i>'; }
+  function renderManaBase(a, s, adj, an) {
+    var box = $("manaBase"), MCk = window.ManaCheck;
+    if (!box) return;
+    if (!MCk || state.cur.generic) { $("secManaBase").classList.add("hidden"); state.mb = null; return; }
+    $("secManaBase").classList.remove("hidden");
+    var m = state.cur.model, ids = s.colors || "", N = s.total || 99;
+    var oc = a.on_curve_by_turn || [];
+    // "your curve on time": on turn t you have the mana for the cards your
+    // deck plays, up to the cost that covers 90% of them (min(t, cap)).
+    var costs = m.cards.filter(function (x) { return ["land", "tapland", "fetch"].indexOf(x.kind) < 0; }).map(function (x) { return x.cmc || 0; }).sort(function (p, q) { return p - q; });
+    var cap = Math.max(2, Math.min(7, costs.length ? costs[Math.floor(costs.length * 0.9) - 1] || costs[costs.length - 1] : 4));
+    var rb = a.reach_by_turn;
+    var sup = [];
+    for (var t0 = 1; t0 <= 8; t0++) {
+      var need = Math.min(t0, cap);
+      sup.push(rb && rb[need - 1] ? rb[need - 1][t0 - 1] : oc[t0 - 1]);
+    }
+    var tip = null;
+    for (var t = 1; t <= 8; t++) {
+      var ok = true;
+      for (var u = t; u <= 8; u++) if (sup[u - 1] < 0.8) { ok = false; break; }
+      if (ok) { tip = t; break; }
+    }
+    var r3 = a.reach3_by_turn || [];
+    function firstAt(p) { for (var i = 0; i < r3.length; i++) if (r3[i] >= p) return i + 1; return null; }
+    var cc = MCk.colorCheck(m, ids), short = cc.filter(function (x) { return x.card && x.sources < x.need; });
+    var missing = short.reduce(function (z, x) { return z + (x.need - x.sources); }, 0);
+    var rates = MCk.castRates(m, ids, oc);
+    var castAvg = rates.length ? rates.reduce(function (z, x) { return z + x.p; }, 0) / rates.length : 1;
+    var simRec = landRec(an), kl = MCk.karstenLands(s.avg || 0, s);
+    var landGap = simRec ? Math.abs(adj.lands - simRec) : 0;
+    var g = MCk.grade({ missing: missing, cast: castAvg, tip: tip, landGap: landGap, mull: a.mull_any || 0 });
+    state.mb = { grade: g, tip: tip, cast: castAvg, missing: missing };
+    var DED = {
+      missing: function (d) { return L("faltan ") + d.n + L(" fuentes de color"); },
+      cast: function (d) { return L("lanzas a tiempo el ") + pct(d.n, 1) + L(" de tus cartas"); },
+      tip: function (d) { return d.n ? L("el maná deja de ser problema recién en el turno ") + d.n : L("el maná nunca llega al 80% a tiempo"); },
+      lands: function (d) { return L("estás a ") + d.n + L(" tierras de lo ideal"); },
+      mull: function (d) { return L("mulligan en el ") + pct(d.n) + L(" de las partidas"); }
+    };
+    var gTone = g.score >= 80 ? "#59d6a0" : g.score >= 62 ? "#6fd8ff" : g.score >= 48 ? "#f2b84b" : "#ff6b7a";
+    var html = '<div class="mb-grade" style="--tone:' + gTone + '"><div class="mb-letter">' + g.letter + "</div><div><b>" + L("Nota de tu base de maná: ") + g.score + "/100</b>" +
+      (g.ded.filter(function (d) { return d.pts > 0; }).length ? '<div class="chips2">' + g.ded.filter(function (d) { return d.pts > 0; }).map(function (d) { return "<span>" + DED[d.k](d) + " (−" + d.pts + ")</span>"; }).join("") + "</div>" : '<p class="hint">' + L("Sin descuentos: tu maná está muy bien armado.") + "</p>") + "</div></div>";
+    // three quick facts
+    var ol = a.open_lands || [], avgL = 0, two = 0;
+    ol.forEach(function (p, i) { avgL += p * i; if (i >= 2) two += p; });
+    html += '<div class="mb-facts">' +
+      '<div><span class="k">' + L("Punto de quiebre") + "</span><b>" + (tip ? L("Turno ") + tip : "—") + "</b><span>" + (tip ? L("desde ahí tienes el maná para tu curva en el ") + pct(sup[tip - 1]) + L(" de las partidas o más") : L("nunca llegas al 80% de partidas con maná a tiempo")) + "</span></div>" +
+      '<div><span class="k">' + L("Llegas a 3 de maná") + "</span><b>" + ["0.5", "0.8", "0.95"].map(function (p) { var f = firstAt(+p); return f ? "T" + f : "—"; }).join(" · ") + "</b><span>" + L("en el 50%, 80% y 95% de las partidas") + "</span></div>" +
+      '<div><span class="k">' + L("Mano inicial") + "</span><b>" + num(avgL, 2) + L(" tierras") + "</b><span>" + pct(two) + L(" de las manos con 2 o más · mulligan en el ") + pct(a.mull_any || 0) + "</span></div></div>";
+    // on-curve by turn + opening hand histogram
+    html += '<div class="mb-two"><div><p class="sub">' + L("Maná para tu curva, turno a turno") + "</p>" + '<p class="hint">' + L("Tener el maná que piden tus cartas (hasta coste ") + cap + L(") en cada turno.") + "</p>" + sup.map(function (p, i) {
+      return '<div class="row2' + (tip && i + 1 >= tip ? " ok" : "") + '"><span>T' + (i + 1) + "</span>" + bar(p, p >= 0.8 ? "" : "#f2b84b") + "<b>" + pct(p) + "</b></div>";
+    }).join("") + '</div><div><p class="sub">' + L("Tierras en tu mano inicial (después del mulligan)") + '</p><div class="hist">' + ol.map(function (p, i) {
+      var mx = Math.max.apply(null, ol) || 1;
+      return '<div><b>' + pct(p) + '</b><i style="height:' + Math.max(2, p / mx * 90).toFixed(0) + 'px"></i><span>' + (i === 7 ? "7+" : i) + "</span></div>";
+    }).join("") + "</div></div></div>";
+    // colours: demand vs supply, then the hardest card per colour
+    if (ids.length >= 2) {
+      var idn = MCk.identity(m, ids);
+      html += '<p class="sub">' + L("Colores: lo que piden tus cartas y lo que dan tus tierras") + '</p><div class="ident">' + idn.map(function (x) {
+        var off = x.demand - x.supply;
+        return '<div class="idc" style="--c:' + CHEX[x.color] + '"><span class="pip">' + x.color + "</span><b>" + CNAME[x.color] + "</b>" +
+          '<div class="row2"><span>' + L("Piden") + "</span>" + bar(x.demand, CHEX[x.color]) + "<b>" + pct(x.demand) + "</b></div>" +
+          '<div class="row2"><span>' + L("Dan") + "</span>" + bar(x.supply, CHEX[x.color]) + "<b>" + pct(x.supply) + "</b></div>" +
+          '<span class="hint">' + x.pips + L(" símbolos · ") + x.lands + L(" tierras") + (off > 0.08 ? L(" · te faltan tierras de este color") : "") + "</span></div>";
+      }).join("") + "</div>";
+      var lines = cc.map(function (x) {
+        if (!x.card) return "<li><b>" + CNAME[x.color] + "</b>: " + x.sources + L(" fuentes. Ninguna carta lo pide con urgencia.") + "</li>";
+        var pipTxt = new Array(x.pips + 1).join(x.color);
+        return "<li" + (x.sources < x.need ? ' class="bad"' : "") + "><b>" + CNAME[x.color] + "</b>: " + x.sources + L(" fuentes. Tu carta más exigente es ") + esc(x.card) + " (" + pipTxt + L(", la quieres en el turno ") + x.turn +
+          L("): para lanzarla a tiempo el 90% de las veces necesitas <b>") + x.need + L("</b> fuentes. Hoy la lanzas a tiempo el <b>") + pct(x.p) + "</b>.</li>";
+      }).join("");
+      html += '<p class="sub">' + L("Fuentes de color (método de Karsten)") + '</p><ul class="cats">' + lines + "</ul>" +
+        (short.length ? '<span class="landup" data-def="' + short.map(function (x) { return x.color; }).join("") + '" data-spare="' +
+          cc.filter(function (x) { return x.sources - x.need >= 2; }).map(function (x) { return x.color; }).join("") + '"></span>' : "");
+    }
+    // cast rates, worst first
+    html += '<p class="sub">' + L("Probabilidad de lanzar cada carta a tiempo · promedio ") + pct(castAvg, 1) + "</p>" +
+      '<p class="hint">' + L("Tener el maná y los colores en el turno de su coste (los hechizos X, dos turnos después con 2 para X). Primero las peores.") + "</p>";
+    function rateRow(x) { return '<div class="row2 rate"><span>' + esc(x.name) + "</span><em>T" + x.turn + "</em>" + bar(x.p, x.p >= 0.8 ? "" : x.p >= 0.5 ? "#f2b84b" : "#ff6b7a") + "<b>" + pct(x.p, 1) + "</b></div>"; }
+    html += rates.slice(0, 10).map(rateRow).join("") +
+      (rates.length > 10 ? '<details class="grp"><summary><b>' + L("Ver todas") + "</b><span>" + rates.length + "</span></summary>" + rates.slice(10).map(rateRow).join("") + "</details>" : "");
+    // Karsten as a second opinion
+    var ktxt = L("La fórmula de Frank Karsten para mazos de 99 cartas (la que usa EDHcheck) pide <b>") + kl + L("</b> tierras para tu coste promedio (") + num(s.avg || 0, 2) + L(") y tu ramp.");
+    if (simRec) ktxt += Math.abs(kl - simRec) <= 1 ? L(" Nuestra simulación pide <b>") + simRec + L("</b>: las dos coinciden.")
+      : L(" Nuestra simulación pide <b>") + simRec + L("</b>. Quédate con la simulación: juega tu mazo completo (tu robo, tus wheels y tu comandante), mientras que la fórmula es un promedio general.");
+    html += '<p class="sub">' + L("Segunda opinión: fórmula de Karsten") + "</p><p>" + ktxt + "</p>";
+    // ramp package
+    var RK = { sol: L("Maná rápido"), rock: L("Rocas"), dork: L("Criaturas de maná"), growth: L("Buscan tierras"), cultivate: L("Buscan tierras") };
+    var pk = {};
+    m.cards.forEach(function (x) {
+      var k = RK[x.kind] || ((x.tags || []).indexOf("treasure") >= 0 ? L("Tesoros") : (x.tags || []).indexOf("ritual") >= 0 ? L("Rituales") : (x.tags || []).indexOf("reducer") >= 0 && !/Instant|Sorcery/.test(x.type || "") ? L("Reducen costes") : (x.tags || []).indexOf("doubler") >= 0 ? L("Duplican maná") : null);
+      if (k) (pk[k] = pk[k] || []).push(x.name);
+    });
+    var pkeys = Object.keys(pk);
+    html += '<p class="sub">' + L("Tu paquete de ramp") + "</p>" + (pkeys.length ? '<ul class="cats">' + pkeys.map(function (k) { return "<li><b>" + k + " · " + pk[k].length + "</b> " + pk[k].map(esc).join(", ") + "</li>"; }).join("") + "</ul>" : '<p class="hint">' + L("No encontré ramp.") + "</p>");
+    box.innerHTML = html;
     fillLandUp();
+  }
+
+  // ================================================================ power and bracket panel
+  function renderPower(rep, extraTips) {
+    var box = $("power"); if (!box) return;
+    if (!rep) { box.innerHTML = '<p class="hint">' + L("Leyendo tu mazo…") + "</p>"; return; }
+    var bTone = { 1: "#59d6a0", 2: "#6fd8ff", 3: "#b58bff", 4: "#f2b84b", 5: "#ff6b7a" };
+    var sel = state.brSel || rep.bracket;
+    var ex = rep.explorer.filter(function (e) { return e.b === sel; })[0];
+    var html = '<div class="pw-head"><div class="pw-num" style="--tone:' + bTone[rep.bracket] + '"><span class="k">' + L("Poder") + "</span><b>" + num(rep.power, 1) + "</b><span>" + rep.label + "</span></div>" +
+      '<div class="pw-br"><span class="k">' + L("Bracket · toca uno para ver cómo llegar") + '</span><div class="brbar">' + rep.explorer.map(function (e) {
+        return '<button type="button" data-b="' + e.b + '" class="' + (e.here ? "here " : "") + (e.b === sel ? "sel" : "") + '" style="--tone:' + bTone[e.b] + '"><b>' + e.b + "</b><span>" + e.name + "</span>" + (e.here ? "<em>" + L("Actual") + "</em>" : "") + "</button>";
+      }).join("") + '</div><p class="brx">' + (ex ? "<b>" + L("Bracket ") + ex.b + " · " + ex.name + ":</b> " + ex.text : "") + "</p></div></div>";
+    html += '<p class="verdict">' + rep.verdict + "</p>";
+    html += '<p class="sub">' + L("Combos infinitos y cierres en tu lista") + (rep.combosN != null ? " (" + rep.combosN + ")" : "") + "</p>" + rep.combos;
+    if (rep.near) html += '<p class="sub">' + L("Te falta una sola carta para estos combos") + "</p>" + rep.near;
+    (extraTips || []).forEach(function (t) { html += '<p class="sub">' + esc(t.title) + "</p><p>" + t.text + "</p>"; });
+    html += '<p class="sub">' + L("Las listas detrás de los números") + "</p>" + rep.lists;
+    html += '<div class="pw-two"><div><p class="sub">' + L("Perfil del mazo") + "</p>" + rep.profile.map(function (p) {
+      return '<div class="row2" title="' + esc(p.hint) + '"><span>' + p.label + "</span>" + bar(p.v / 10) + "<b>" + num(p.v, 1) + "</b></div>";
+    }).join("") + '<p class="hint">' + rep.interaction.n + L(" cartas de interacción (") + rep.interaction.removal + L(" remociones · ") + rep.interaction.counters + L(" contrahechizos · ") + rep.interaction.wipes + L(" barridos): ") +
+      pct(rep.interaction.pct, 1) + L(" de tus cartas que no son tierra, ") + pct(rep.interaction.inst) + L(" a velocidad de instantáneo.") + "</p></div>" +
+      '<div><p class="sub">' + L("Poder ") + num(rep.power, 1) + L("/10, por partes") + "</p>" + rep.parts.map(function (p) {
+        return '<div class="row2"><span>' + p.label + ' <em>' + p.w + "%</em></span>" + bar(p.v / 10) + "<b>" + num(p.v, 1) + "</b></div>";
+      }).join("") + "</div></div>";
+    html += '<p class="sub">' + L("Lo que sube tu poder") + "</p><p>" + (rep.up.length ? rep.up.slice(0, 14).map(esc).join(", ") + (rep.up.length > 14 ? "…" : "") : L("nada en especial: sin Game Changers, tutores ni combos.")) + "</p>";
+    if (rep.down.length) html += '<p class="sub">' + L("Lo que lo frena") + "</p><p>" + L("cartas de coste 6 o más: ") + rep.down.map(esc).join(", ") + "</p>";
+    if (rep.salt != null) html += '<p class="sub">' + L("Sal: ") + num(rep.salt, 1) + "/10</p><p>" + (rep.salty.length ? rep.salty.slice(0, 10).map(function (x) { return esc(x.name) + " (" + num(x.salt, 1) + ")"; }).join(", ") : L("Ninguna carta de la lista de sal.")) + '</p><p class="hint">' + L("Según la lista de EDHREC de las cartas que más molestan a la mesa.") + "</p>";
+    html += '<button class="btn ghost edhc" type="button"><svg class="ic"><use href="#i-link"/></svg>' + L("Comparar en EDHcheck") + "</button>" +
+      '<p class="hint edhc-note hidden">' + L("Copié tu lista. En EDHcheck, pégala en el cuadro y toca Analyze Deck.") + "</p>";
+    box.innerHTML = html;
+    box.querySelectorAll(".brbar button").forEach(function (b) {
+      b.addEventListener("click", function () { state.brSel = +b.dataset.b; renderPower(rep, extraTips); });
+    });
+    var eb = box.querySelector(".edhc");
+    if (eb) eb.addEventListener("click", function () {
+      var mm = state.cur.model;
+      var txt = (mm.commanderCards || []).map(function (c) { return "1 " + c.name; }).concat([""], mm.cards.map(function (x) { return (x.qty || 1) + " " + x.name; })).join("\n");
+      window.open("https://edhcheck.com/", "_blank", "noopener");
+      var note = eb.nextElementSibling;
+      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { if (note) note.classList.remove("hidden"); }, function () { /* no clipboard */ });
+    });
+  }
+
+  // ================================================================ summary at the top
+  function firstSentence(h) {
+    var t = String(h).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    var i = t.search(/\.\s/);
+    return i > 0 ? t.slice(0, i + 1) : t;
+  }
+  function renderSummary() {
+    var box = $("summary"); if (!box || !state.cur) return;
+    if (state.cur.generic) { $("secSummary").classList.add("hidden"); return; }
+    $("secSummary").classList.remove("hidden");
+    var rep = state.report, mb = state.mb, s = base();
+    var bTone = { 1: "#59d6a0", 2: "#6fd8ff", 3: "#b58bff", 4: "#f2b84b", 5: "#ff6b7a" };
+    var html = '<div class="sum-top">';
+    html += rep ? '<div class="sum-pw" style="--tone:' + bTone[rep.bracket] + '"><span class="k">' + L("Poder") + "</span><b>" + num(rep.power, 1) + "</b><span>" + rep.label + "</span></div>" +
+      '<div class="sum-br"><span class="k">' + L("Bracket") + '</span><div class="brbar mini">' + [1, 2, 3, 4, 5].map(function (b) {
+        return '<i class="' + (b === rep.bracket ? "here" : "") + '" style="--tone:' + bTone[b] + '">' + b + "</i>";
+      }).join("") + "</div><b>" + rep.bracket + " · " + rep.name + "</b></div>"
+      : '<div class="sum-pw"><span class="k">' + L("Poder") + "</span><b>…</b><span>" + L("calculando") + "</span></div>";
+    html += mb ? '<div class="sum-mb"><span class="k">' + L("Base de maná") + "</span><b>" + mb.grade.letter + "</b><span>" + mb.grade.score + "/100</span></div>"
+      : '<div class="sum-mb"><span class="k">' + L("Base de maná") + "</span><b>…</b><span>" + L("simulando") + "</span></div>";
+    html += '<div class="sum-mb"><span class="k">' + L("Precio") + "</span><b>" + (rep && rep.price ? "US$" + Math.round(rep.price) : "—") + "</b><span>" + (s.total + state.cur.model.commanderCards.length) + L(" cartas") + "</span></div></div>";
+    if (rep) {
+      var it = rep.interaction;
+      var tiles = [[L("Coste promedio"), num(rep.avgMv, 2)], [L("Tutores"), rep.tutors], ["Ramp", pct(rep.rampPct)], [L("Robo"), pct(rep.drawPct)], [L("Interacción"), pct(it.pct)], [L("Combos"), rep.combosN == null ? "…" : rep.combosN], ["Game Changers", rep.gcN]];
+      if (rep.salt != null) tiles.push([L("Sal"), num(rep.salt, 1)]);
+      html += '<div class="sum-tiles">' + tiles.map(function (t) { return "<div><b>" + t[1] + "</b><span>" + t[0] + "</span></div>"; }).join("") + "</div>";
+      html += '<div class="sum-meters">' + [[L("Velocidad"), rep.speed], [L("Consistencia"), rep.consistency]].concat(rep.salt != null ? [[L("Sal"), rep.salt]] : []).map(function (x) {
+        return '<div class="row2"><span>' + x[0] + "</span>" + bar(x[1] / 10) + "<b>" + num(x[1], 1) + "</b></div>";
+      }).join("") + "</div>";
+      var lg = rep.legal, warns = [];
+      if (lg.banned.length) warns.push(L("Cartas prohibidas o no legales en Commander: ") + lg.banned.map(esc).join(", "));
+      if (lg.offId.length) warns.push(L("Cartas fuera de los colores de tu comandante: ") + lg.offId.map(esc).join(", "));
+      var nf = (state.cur.model.notFound || []).length;
+      if (lg.size !== 100) warns.push(L("Tu lista tiene ") + lg.size + L(" cartas (Commander pide 100 contando al comandante).") + (nf && lg.size + nf === 100 ? L(" Falta porque no encontré en Scryfall: ") + state.cur.model.notFound.map(esc).join(", ") + "." : ""));
+      html += warns.length ? '<div class="sum-warn">' + warns.map(function (w) { return "<p>⚠ " + w + "</p>"; }).join("") + "</div>"
+        : '<p class="sum-ok">✓ ' + L("Mazo legal en Commander: 100 cartas, sin prohibidas y todo en los colores de tu comandante.") + "</p>";
+    }
+    // the most important things to fix, from both oracles
+    var all = (state.tipsMana || []).concat(state.tipsDeck || []);
+    var fix = all.filter(function (t) { return t.level === "bad"; }).concat(all.filter(function (t) { return t.level === "warn"; })).slice(0, 4);
+    if (fix.length) html += '<p class="sub">' + L("Lo primero que mejoraría") + '</p><ol class="sum-fix">' + fix.map(function (t) {
+      return '<li style="--tone:' + LEVEL[t.level].tone + '"><b>' + esc(t.title) + "</b><span>" + firstSentence(t.text) + "</span></li>";
+    }).join("") + "</ol>";
+    box.innerHTML = html;
   }
 
   // ---- dual lands that fix the colours that are short, by budget (Scryfall search)
   var luMem = {};
   function fillLandUp() {
-    var box = document.querySelector("#tips .landup");
+    var box = document.querySelector("#manaBase .landup");
     if (!box || !state.cur) return;
     var m = state.cur.model, ids = base().colors || "", def = box.dataset.def, spare = box.dataset.spare;
     var key = ids + "|" + def + "|" + m.cards.length;
@@ -811,7 +993,7 @@
     fetch("https://api.scryfall.com/cards/search?order=edhrec&q=" + encodeURIComponent(q), { headers: { Accept: "application/json" } })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) { luMem[key] = d.data || []; }, function () { luMem[key] = []; })
-      .then(function () { var b2 = document.querySelector("#tips .landup"); if (b2 && b2 === box) draw(luMem[key]); });
+      .then(function () { var b2 = document.querySelector("#manaBase .landup"); if (b2 && b2 === box) draw(luMem[key]); });
   }
 
 
@@ -913,7 +1095,7 @@
       all.forEach(function (x) {
         var c = r.cards[x.name]; if (!c) return;
         var e = D.cardEntry(c, x.qty);
-        ["tags", "sub", "gc", "tv", "legend", "pow", "rank", "cost", "usd", "inst", "produced"].forEach(function (k) { x[k] = e[k]; });
+        ["tags", "sub", "gc", "tv", "legend", "pow", "rank", "cost", "usd", "inst", "produced", "legal"].forEach(function (k) { x[k] = e[k]; });
         if (e.text) x.text = e.text;
       });
       saveSoon();
@@ -930,7 +1112,7 @@
   function cbKey(m) {
     var names = m.cards.map(function (x) { return x.name; }).concat((m.commanderCards || []).map(function (c) { return "*" + c.name; })).sort().join("|");
     var h = 0; for (var i = 0; i < names.length; i++) h = (h * 31 + names.charCodeAt(i)) | 0;
-    return "grimorio.cb2." + (h >>> 0).toString(36) + "." + names.length;
+    return "grimorio.cb3." + (h >>> 0).toString(36) + "." + names.length;
   }
   function cbLoad(m) {
     var k = cbKey(m);
@@ -942,7 +1124,8 @@
   function slimOne(v, have) {
     var cards = (v.uses || []).map(function (u) { return u.card && u.card.name; }).filter(Boolean);
     var o = { cards: cards, extra: (v.requires || []).length, tag: v.bracketTag || "",
-              makes: (v.produces || []).map(function (p) { return p.feature && p.feature.name; }).filter(Boolean).slice(0, 3) };
+              makes: (v.produces || []).map(function (p) { return p.feature && p.feature.name; }).filter(Boolean).slice(0, 3),
+              steps: String(v.description || "").slice(0, 900) };
     if (have) o.miss = cards.filter(function (n) { return !have[n.toLowerCase()] && !have[n.split(" // ")[0].toLowerCase()]; });
     return o;
   }
@@ -1049,7 +1232,7 @@
   function renderDeckAdvice(an) {
     var ul = $("deckTips"), sec = $("secDeck");
     if (!ul) return;
-    if (!an) { sec.classList.toggle("hidden", !!(state.cur && state.cur.generic)); ul.innerHTML = state.cur && state.cur.generic ? "" : L('<li class="loading"><p>Leyendo tu mazo…</p></li>'); return; }
+    if (!an) { renderPower(null); sec.classList.toggle("hidden", !!(state.cur && state.cur.generic)); ul.innerHTML = state.cur && state.cur.generic ? "" : L('<li class="loading"><p>Leyendo tu mazo…</p></li>'); return; }
     sec.classList.remove("hidden");
     var m = state.cur.model, key = edhKey(m), got = edhLoad(key);
     if (!got) {
@@ -1061,10 +1244,14 @@
     if (!cb) cbGet(m, function () { if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
     var salt = saltLoad();
     if (!salt) saltGet(function () { if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
-    var tips = A.deckAdvice(m, an, got.edh, got.pool, cb, { salt: salt && salt.map, rampN: state.cur.adj.ramp });
-    var pw = tips.filter(function (t) { return t.power; })[0];
-    if (pw && (!state.cur.pw || state.cur.pw.power !== pw.power.power || state.cur.pw.bracket !== pw.power.bracket)) {
-      state.cur.pw = { bracket: pw.power.bracket, power: Math.round(pw.power.power * 10) / 10, salt: pw.power.salt };
+    var tips0 = A.deckAdvice(m, an, got.edh, got.pool, cb, { salt: salt && salt.map, rampN: state.cur.adj.ramp });
+    var rp = tips0.report;
+    var tips = tips0.filter(function (t) { return t.sec !== "power"; });
+    state.report = rp; state.tipsDeck = tips;
+    renderPower(rp, tips0.filter(function (t) { return t.sec === "power"; }));
+    renderSummary();
+    if (rp && (!state.cur.pw || state.cur.pw.power !== Math.round(rp.power * 10) / 10 || state.cur.pw.bracket !== rp.bracket)) {
+      state.cur.pw = { bracket: rp.bracket, power: Math.round(rp.power * 10) / 10, salt: rp.salt };
       saveSoon();
     }
     var prim = primerBlock(m);
@@ -1078,8 +1265,6 @@
         return '<div class="swap">' + cardLink(w.out, img[w.out], w.outNote) + '<span class="arrow" aria-label="' + L("cambiar por") + '">' + icon("cycle") + "</span>" + cardLink(w.inn, w.img, w.inNote + (w.role ? " · " + w.role : "")) + "</div>";
       }).join("") + "</div>";
       if (t.cards && t.cards.length) extra += '<div class="cchips">' + t.cards.map(function (c) { return cardLink(c.name, c.img, c.note); }).join("") + "</div>";
-      if (t.power) extra += '<button class="btn ghost edhc" type="button">' + icon("link") + L("Comparar en EDHcheck") + "</button>" +
-        '<p class="hint edhc-note hidden">' + L("Copié tu lista. En EDHcheck, pégala en el cuadro y toca Analyze Deck.") + "</p>";
       return '<li style="--tone:' + LV.tone + ";--d:" + i + '"><span class="tic">' + icon(t.ic) + '</span><div><span class="tt">' + esc(t.title) +
         '<span class="tag">' + LV.tag + "</span></span><p>" + t.text + "</p>" + extra + "</div></li>";
     }).join("");
@@ -1090,16 +1275,6 @@
       if (!/^https:\/\/[\w.-]+(\/[\w./-]*)?$/.test(v)) { $("proxyInput").focus(); return; }
       try { localStorage.setItem("grimorio.proxy", v); } catch (e) { /* ignore */ }
       renderDeckAdvice(advice());
-    });
-    ul.querySelectorAll(".edhc").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var mm = state.cur.model;
-        var txt = (mm.commanderCards || []).map(function (c) { return "1 " + c.name; }).concat([""], mm.cards.map(function (x) { return (x.qty || 1) + " " + x.name; })).join("\n");
-        var w = window.open("https://edhcheck.com/", "_blank", "noopener");
-        var note = b.nextElementSibling;
-        (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { if (note) note.classList.remove("hidden"); }, function () { /* no clipboard */ });
-        return w;
-      });
     });
     ul.querySelectorAll(".cchip").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -1252,7 +1427,7 @@
   }
   var pdfLibs = null;
   function loadPdfLibs() {
-    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=18"), loadScript("vendor/jspdf.umd.min.js?v=18")])
+    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=19"), loadScript("vendor/jspdf.umd.min.js?v=19")])
       .catch(function (e) { pdfLibs = null; throw e; });
     return pdfLibs;
   }
@@ -1300,7 +1475,7 @@
     var who = $("heroName").textContent.trim();
     $("printFoot").textContent = "Grimorio de Maná · " + new Date().toLocaleDateString(L("es-CL")) + " · andreslfr-rgb.github.io/grimorio-de-mana";
     var opened = [];
-    document.querySelectorAll("#viewDeck details.about:not([open]), #cardGroups details:not([open])").forEach(function (x) { x.open = true; opened.push(x); });
+    document.querySelectorAll("#viewDeck details.about:not([open]), #cardGroups details:not([open]), #viewDeck details.grp:not([open])").forEach(function (x) { x.open = true; opened.push(x); });
     document.documentElement.classList.add("exporting");
     var BG = "#060a14", GAP = 14, PAD = 14;
     var thaw = function () {};

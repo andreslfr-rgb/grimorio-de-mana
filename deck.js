@@ -368,7 +368,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     }
     return false;
   }
-  var TAG_VERSION = 6;
+  var TAG_VERSION = 7;
   function price(c) {
     var p = c.prices || {}, v = parseFloat(p.usd || p.usd_foil || p.usd_etched || "");
     return isNaN(v) ? null : v;
@@ -400,7 +400,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       img: img.normal || img.small || "", art: img.art_crop || "", artist: c.artist || "",
       tags: tagCard(c), sub: subtypes(c), gc: !!c.game_changer, tv: TAG_VERSION,
       legend: /\bLegendary\b/.test(frontType(c)), pow: power(c), rank: c.edhrec_rank || null,
-      cost: faces(c)[0].mana_cost || c.mana_cost || "", usd: price(c),
+      cost: faces(c)[0].mana_cost || c.mana_cost || "", usd: price(c), legal: (c.legalities || {}).commander || null,
       inst: /\bInstant\b/.test(frontType(c)) || /\bFlash\b/.test((c.keywords || []).join(" ")),
       text: isCommanderCandidate(c) ? noReminder(oracle(c)).slice(0, 900) : undefined
     };

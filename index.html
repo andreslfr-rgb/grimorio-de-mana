@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="Grimorio">
 <link rel="preload" href="fonts/cinzel.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 <!-- Icon set (original line icons) -->
@@ -64,7 +64,7 @@
     <span class="brand-text">Grimorio de Maná</span>
   </button>
   <nav class="topnav hidden" id="topnav" aria-label="Secciones">
-    <a href="#secAdjust" data-sec="secAdjust">Ajustes</a><a href="#secCharts" data-sec="secCharts">Gráficos</a><a href="#secOracle" data-sec="secOracle">Maná</a><a href="#secDeck" data-sec="secDeck">Mejoras</a><a href="#secLibrary" data-sec="secLibrary">Cartas</a>
+    <a href="#secSummary" data-sec="secSummary">Veredicto</a><a href="#secAdjust" data-sec="secAdjust">Ajustes</a><a href="#secCharts" data-sec="secCharts">Maná</a><a href="#secPower" data-sec="secPower">Poder</a><a href="#secDeck" data-sec="secDeck">Mejoras</a><a href="#secLibrary" data-sec="secLibrary">Cartas</a>
   </nav>
   <div class="top-r">
     <button class="pill hidden" id="installBtn"><svg class="ic"><use href="#i-download"/></svg>Instalar</button>
@@ -146,6 +146,11 @@
       <select id="cmdrPick"></select>
     </label>
 
+    <section class="panel summary" id="secSummary">
+      <h2 class="h2"><svg class="ic"><use href="#i-crown"/></svg>Veredicto del grimorio</h2>
+      <div id="summary"><p class="hint">Leyendo tu mazo…</p></div>
+    </section>
+
     <div class="comp" id="composition"></div>
 
     <section class="panel sliders" id="secAdjust">
@@ -207,11 +212,23 @@
       <details class="table-toggle"><summary>Ver tabla</summary><div class="scroll" id="tableSweep"></div></details>
     </section>
 
+    <section class="panel" id="secManaBase">
+      <h2 class="h2"><svg class="ic"><use href="#i-prism"/></svg>Base de maná</h2>
+      <p class="hint">Qué tan bien paga tu mazo sus cartas: nota, colores, manos iniciales y la probabilidad de lanzar cada carta a tiempo.</p>
+      <div id="manaBase"><p class="hint">Esperando la simulación…</p></div>
+    </section>
+
     <section class="panel oracle" id="secOracle">
       <h2 class="h2"><svg class="ic"><use href="#i-eye"/></svg>Oráculo del maná</h2>
       <p class="hint">Tierras, ramp y curva según lo que tu mazo intenta hacer.</p>
       <div id="reading"></div>
       <ul class="tips" id="tips"></ul>
+    </section>
+
+    <section class="panel" id="secPower">
+      <h2 class="h2"><svg class="ic"><use href="#i-flame"/></svg>Poder y bracket</h2>
+      <p class="hint">Bracket según las reglas oficiales del 14 de diciembre de 2026 y poder de 0 a 10 con el método de EDHcheck. Combos de Commander Spellbook.</p>
+      <div id="power"><p class="hint">Leyendo tu mazo…</p></div>
     </section>
 
     <section class="panel oracle" id="secDeck">
@@ -244,20 +261,21 @@
 </main>
 
 <nav class="dock hidden" id="dock" aria-label="Secciones">
+  <a href="#secSummary" data-sec="secSummary"><svg class="ic"><use href="#i-crown"/></svg><span>Veredicto</span></a>
   <a href="#secAdjust" data-sec="secAdjust"><svg class="ic"><use href="#i-sliders"/></svg><span>Ajustes</span></a>
-  <a href="#secCharts" data-sec="secCharts"><svg class="ic"><use href="#i-chart"/></svg><span>Gráficos</span></a>
-  <a href="#secOracle" data-sec="secOracle"><svg class="ic"><use href="#i-eye"/></svg><span>Maná</span></a>
+  <a href="#secCharts" data-sec="secCharts"><svg class="ic"><use href="#i-chart"/></svg><span>Maná</span></a>
+  <a href="#secPower" data-sec="secPower"><svg class="ic"><use href="#i-flame"/></svg><span>Poder</span></a>
   <a href="#secDeck" data-sec="secDeck"><svg class="ic"><use href="#i-sparkle"/></svg><span>Mejoras</span></a>
   <a href="#secLibrary" data-sec="secLibrary"><svg class="ic"><use href="#i-book"/></svg><span>Cartas</span></a>
 </nav>
 
 <div class="tooltip hidden" id="tooltip" role="tooltip"></div>
 
-<script src="i18n.js?v=18"></script>
-<script src="sim.js?v=18"></script>
-<script src="deck.js?v=18"></script>
-<script src="mana.js?v=18"></script>
-<script src="advisor.js?v=18"></script>
-<script src="app.js?v=18"></script>
+<script src="i18n.js?v=19"></script>
+<script src="sim.js?v=19"></script>
+<script src="deck.js?v=19"></script>
+<script src="mana.js?v=19"></script>
+<script src="advisor.js?v=19"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

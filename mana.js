@@ -108,6 +108,83 @@
     return out;
   }
 
+  function sourceCounts(model, ids) {
+    var all = model.cards, N = all.reduce(function (a, x) { return a + (x.qty || 1); }, 0) || 99;
+    var M = all.reduce(function (a, x) { return a + (LANDS.indexOf(x.kind) >= 0 || RAMPK.indexOf(x.kind) >= 0 ? (x.qty || 1) : 0); }, 0);
+    var src = {}, landSrc = {};
+    ids.forEach(function (c) {
+      src[c] = 0; landSrc[c] = 0;
+      all.forEach(function (x) {
+        var k = x.kind, q = x.qty || 1;
+        if (k === "growth" || k === "cultivate") { src[c] += q; return; }
+        if ((LANDS.indexOf(k) >= 0 || k === "rock" || k === "dork" || k === "sol") && makes(x, c, ids)) {
+          src[c] += q;
+          if (LANDS.indexOf(k) >= 0) landSrc[c] += q;
+        }
+      });
+    });
+    return { N: N, M: M, src: src, landSrc: landSrc };
+  }
+
+  /* Odds of casting each nonland card on its curve turn (an X spell two
+   * turns later): the simulation's chance of having that much mana on that
+   * turn, times the chance of having its coloured pips (Karsten's way).
+   * onCurve[t-1] = P(mana >= t on turn t) from the simulation. */
+  function castRates(model, ids, onCurveArr) {
+    ids = String(ids || "").split("").filter(function (c) { return COLORS.indexOf(c) >= 0; });
+    var sc = sourceCounts(model, ids), out = [];
+    model.cards.forEach(function (x) {
+      if (LANDS.indexOf(x.kind) >= 0) return;
+      var isX = /\{X\}/.test(x.cost || "");
+      var t = Math.max(1, x.cmc || 0) + (isX ? 2 : 0);
+      var pm = onCurveArr[Math.min(onCurveArr.length, t) - 1];
+      if (pm == null) pm = 1;
+      var pp = pips(x.cost), pc = 1;
+      ids.forEach(function (c) {
+        if (!pp[c]) return;
+        var lt = Math.max(pp[c], Math.min(t, x.cmc || 1));
+        pc *= onCurve(sc.N, sc.M, Math.min(sc.src[c], sc.M), seen(t), lt, pp[c]);
+      });
+      pp.hy.forEach(function (h) {
+        var K = Math.max(sc.src[h[0]] || 0, sc.src[h[1]] || 0);
+        pc *= onCurve(sc.N, sc.M, Math.min(K, sc.M), seen(t), Math.min(t, x.cmc || 1), 1);
+      });
+      out.push({ name: x.name, turn: t, p: pm * pc, x: isX });
+    });
+    out.sort(function (a, b) { return a.p - b.p; });
+    return out;
+  }
+
+  /* Colour demand (pips) next to colour supply (lands that make it). */
+  function identity(model, ids) {
+    ids = String(ids || "").split("").filter(function (c) { return COLORS.indexOf(c) >= 0; });
+    var sc = sourceCounts(model, ids), dem = {}, tot = 0, ltot = 0;
+    ids.forEach(function (c) { dem[c] = 0; });
+    model.cards.concat(model.commanderCards || []).forEach(function (x) {
+      if (LANDS.indexOf(x.kind) >= 0) return;
+      var pp = pips(x.cost);
+      ids.forEach(function (c) { dem[c] += pp[c] * (x.qty || 1); });
+      pp.hy.forEach(function (h) { h.split("").forEach(function (c) { if (dem[c] != null) dem[c] += 0.5; }); });
+    });
+    ids.forEach(function (c) { tot += dem[c]; ltot += sc.landSrc[c]; });
+    return ids.map(function (c) {
+      return { color: c, pips: Math.round(dem[c]), demand: tot ? dem[c] / tot : 0, lands: sc.landSrc[c], supply: ltot ? sc.landSrc[c] / ltot : 0 };
+    });
+  }
+
+  /* Mana base grade, 0-100 with a letter, and what took points away. */
+  function grade(o) {
+    var ded = [];
+    if (o.missing > 0) ded.push({ k: "missing", n: o.missing, pts: Math.min(15, Math.round(o.missing * 0.5)) });
+    if (o.cast < 0.85) ded.push({ k: "cast", n: o.cast, pts: Math.min(15, Math.round((0.85 - o.cast) * 100)) });
+    if (o.tip == null || o.tip >= 3) ded.push({ k: "tip", n: o.tip, pts: o.tip == null ? 15 : o.tip >= 5 ? 15 : o.tip === 4 ? 10 : 6 });
+    if (o.landGap >= 3) ded.push({ k: "lands", n: o.landGap, pts: Math.min(10, 2 * o.landGap) });
+    if (o.mull > 0.35) ded.push({ k: "mull", n: o.mull, pts: 5 });
+    var score = Math.max(0, 100 - ded.reduce(function (a, d) { return a + d.pts; }, 0));
+    var letter = score >= 92 ? "A+" : score >= 86 ? "A" : score >= 80 ? "A-" : score >= 75 ? "B+" : score >= 69 ? "B" : score >= 62 ? "B-" : score >= 55 ? "C+" : score >= 48 ? "C" : score >= 40 ? "C-" : "D";
+    return { score: score, letter: letter, ded: ded };
+  }
+
   /* First turn with a 90% chance of having enough lands for the average MV. */
   function tippingPoint(N, lands, avg) {
     var need = Math.max(1, Math.round(avg));
@@ -138,7 +215,7 @@
     return { turn: left.length ? null : t, draw: allOf(N, inLib, seen(t)) };
   }
 
-  var api = { atLeast: atLeast, onCurve: onCurve, allOf: allOf, pips: pips, colorCheck: colorCheck, tippingPoint: tippingPoint, karstenLands: karstenLands, comboTurn: comboTurn };
+  var api = { atLeast: atLeast, onCurve: onCurve, castRates: castRates, identity: identity, grade: grade, sourceCounts: sourceCounts, allOf: allOf, pips: pips, colorCheck: colorCheck, tippingPoint: tippingPoint, karstenLands: karstenLands, comboTurn: comboTurn };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ManaCheck = api;
 })(typeof self !== "undefined" ? self : this);

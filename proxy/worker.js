@@ -276,11 +276,12 @@ async function spellbook(request, ctx) {
     const cards = (v.uses || []).map(u => u.card && u.card.name).filter(Boolean);
     return { cards, extra: (v.requires || []).length, tag: v.bracketTag || "",
       makes: (v.produces || []).map(p => p.feature && p.feature.name).filter(Boolean).slice(0, 3),
+      steps: String(v.description || "").slice(0, 900),
       miss: cards.filter(n => !have[n.toLowerCase()] && !have[n.split(" // ")[0].toLowerCase()]) };
   };
   const combos = ((d.results && d.results.included) || []).map(v => { const o = slim(v); delete o.miss; return o; });
   const hot = t => /^[RSP]$/.test(t) ? 1 : 0;
-  const near = ((d.results && d.results.almostIncluded) || []).map(slim).filter(c => c.miss.length === 1)
+  const near = ((d.results && d.results.almostIncluded) || []).map(v => { const o = slim(v); delete o.steps; return o; }).filter(c => c.miss.length === 1)
     .sort((a, b) => hot(b.tag) - hot(a.tag) || a.cards.length - b.cards.length).slice(0, 30);
   const res = json({ combos, near });
   const copy = new Response(res.clone().body, res);

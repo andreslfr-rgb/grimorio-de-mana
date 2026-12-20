@@ -548,7 +548,12 @@
     this.onCurve = new Array(turns).fill(0);   // added: mana >= turn number
     this.landDrops = new Array(turns).fill(0); // added: lands out >= turn number
     this.mullAny = 0;
+    this.reach3 = new Array(turns).fill(0);    // added: mana >= 3 on that turn
+    this.reach = [];                           // added: reach[k-1][t] = games with mana >= k on turn t+1
+    for (var k = 0; k < 10; k++) this.reach.push(new Array(turns).fill(0));
+    this.openLands = new Array(8).fill(0);     // added: lands in the kept hand
   }
+  Tally.prototype.hand = function (n) { this.openLands[Math.min(7, n)]++; };
   Tally.prototype.add = function (k, v) { this.s[k] = (this.s[k] || 0) + Number(v); };
   Tally.prototype.game = function (r, mulls) {
     this.n++;
@@ -587,6 +592,8 @@
       this.lands[t] += r.lands[t];
       if (r.mana[t] >= t + 1) this.onCurve[t]++;
       if (r.lands[t] >= t + 1) this.landDrops[t]++;
+      if (r.mana[t] >= 3) this.reach3[t]++;
+      for (var k = 0; k < 10 && k < r.mana[t]; k++) this.reach[k][t]++;
     }
     if (mulls > 0) this.mullAny++;
     a("wheels", r.wheels || 0);
@@ -600,6 +607,10 @@
     out.on_curve_by_turn = this.onCurve.map(function (v) { return v / n; });
     out.land_drops_by_turn = this.landDrops.map(function (v) { return v / n; });
     out.mull_any = this.mullAny / n;
+    out.reach3_by_turn = this.reach3.map(function (v) { return v / n; });
+    out.reach_by_turn = this.reach.map(function (row) { return row.map(function (v) { return v / n; }); });
+    var hn = this.openLands.reduce(function (x, y) { return x + y; }, 0) || 1;
+    out.open_lands = this.openLands.map(function (v) { return v / hn; });
     // cmdr_by_turn[t-1]: share of games with the commander out by turn t
     var acc = 0;
     out.cmdr_by_turn = [];
@@ -636,6 +647,7 @@
       var cdeck = colorDeck(deck, colors, duals, tapped, fetches);
       while (tally.n < games) {
         m = colorMulligan(cdeck, rng, 0);
+        tally.hand(cLands(m.hand));
         colorGame(tally, colorPlay(m.hand, m.lib, commander, colors, colors, turns, search), m.mulls);
         if (onProgress && tally.n % 1000 === 0) onProgress(tally.n, games);
       }
@@ -646,6 +658,7 @@
       var pdeck = plainDeck(deck);
       while (tally.n < games) {
         m = colorMulligan(pdeck, rng, 0);
+        tally.hand(cLands(m.hand));
         tally.game(colorPlay(m.hand, m.lib, commander, "", "*", turns, search), m.mulls);
         if (onProgress && tally.n % 1000 === 0) onProgress(tally.n, games);
       }
@@ -653,6 +666,7 @@
       deck = buildDeck(lands, ramp, draw, curve);
       while (tally.n < games) {
         m = mulligan(deck, rng);
+        tally.hand(count(m.hand, LANDS));
         tally.game(play(m.hand, m.lib, commander, turns, search), m.mulls);
         if (onProgress && tally.n % 2000 === 0) onProgress(tally.n, games);
       }
@@ -1154,6 +1168,11 @@
   }
 
   // missingcolor.py's ColorTally on top of the curve tally.
+  function cLands(hand) {
+    var n = 0;
+    for (var i = 0; i < hand.length; i++) if (hand[i].k === C_LAND || hand[i].k === C_TAP || hand[i].k === C_FETCH) n++;
+    return n;
+  }
   function colorGame(tally, r, mulls) {
     tally.game(r, mulls);
     var a = tally.add.bind(tally);

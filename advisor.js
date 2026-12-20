@@ -306,7 +306,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     ];
     var combatPay = uniq(withTag("finisher").filter(function (x) { return !has(x, "drain") && !has(x, "altwin") && !has(x, "poison"); }));
     var routes = ROUTES.filter(function (r) { return r.pay.length; }).map(function (r) {
-      return { id: r.id, title: r.title, how: r.how, feedHow: r.feedHow, pay: names(r.pay, 6), payN: r.pay.length, feed: names(r.feed, 5), feedN: r.feed.length,
+      return { id: r.id, title: r.title, how: r.how, feedHow: r.feedHow, pay: names(r.pay, 6), payAll: names(r.pay, 99), payN: r.pay.length, feed: names(r.feed, 5), feedN: r.feed.length,
                strong: r.pay.length >= 2 || (r.pay.length >= 1 && r.feed.length >= 4) };
     });
     var keyMana = [];
@@ -569,6 +569,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
         '<ul class="wins">' + lines + "</ul>");
     } else add("warn", "crown", L("¿Cómo cierras la partida?"),
       L("No encontré cartas que cierren la partida. Lo ideal son 3 o 4 formas claras de ganar con tu mesa normal."));
+    tips[tips.length - 1].sec = "power";
 
     // ---- curve
     var heavy = rated.filter(function (r) { return r.x.cmc >= 6; }).sort(function (a, b) { return a.score - b.score; });
@@ -648,11 +649,6 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       L("</b> con poder <b>") + pw + "/10</b>" + (why.length ? L(", porque ") + why.join(L(" y ")) : "") + ". " +
       L("Tienes <b>") + gcN + "</b> " + (gcN === 1 ? "Game Changer" : "Game Changers") + (gcN ? " (" + names(gcList, 6).join(", ") + ")" : "") +
       L(", <b>") + tutors + "</b> " + (tutors === 1 ? "tutor" : L("tutores")) + L(" y coste promedio ") + avgMv.toFixed(2).replace(".", L.dec) + ".";
-    if (cb && !cb.failed) brText += combos.length
-      ? L(" Combos en tu lista (Commander Spellbook): ") + combos.slice(0, 4).map(function (c) { return "<b>" + c.cards.join(" + ") + "</b>" + (c.makes.length ? " → " + c.makes[0] : ""); }).join("; ") + (combos.length > 4 ? "…" : "") + "."
-      : L(" No encontré combos en tu lista (Commander Spellbook).");
-    else if (!cb) brText += L(" Buscando combos en Commander Spellbook…");
-    else brText += L(" No pude revisar combos (Commander Spellbook no respondió).");
     if (br === 2) brText += L(" Para subir a bracket 3 (Clash) puedes sumar hasta 3 Game Changers que no sean de maná rápido.");
     if (br === 3) brText += L(" En Clash no van combos de 2 cartas que busques armar, ni más de un turno extra.");
     if (br === 4 && !mld.length && gcN <= 6) {
@@ -663,12 +659,45 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       if (extraTurns.length > 1) down.push(L("dejar un solo turno extra"));
       if (down.length) brText += L(" Para jugar en bracket 3 (Clash) tendrías que ") + down.join(L(" y ")) + ".";
     }
-    add(br >= 4 ? "warn" : "info", "book", L("Nivel de poder (bracket)"), brText);
-    tips[tips.length - 1].power = { bracket: br, name: BR_NAME[br], power: power, salt: saltMap ? Math.round(sub.salt * 10) / 10 : null };
+    var POWER_LABEL = power >= 9 ? L("Nivel cEDH") : power >= 7.5 ? L("Alto poder") : power >= 6 ? L("Mazo afinado") : power >= 4 ? L("Mazo enfocado") : L("Casual");
+    var report = { bracket: br, name: BR_NAME[br], power: power, label: POWER_LABEL, why: why, verdict: brText,
+      gcN: gcN, tutors: tutors, avgMv: avgMv, salt: saltMap ? Math.round(sub.salt * 10) / 10 : null, cbState: !cb ? "wait" : cb.failed ? "fail" : "ok" };
 
-    // ---- full breakdown, like EDHcheck's: combos and every signal behind the bracket
+    // ---- bracket explorer: what it takes to be in each bracket
+    var tutorList = cards.filter(function (x) { return (x.tags || []).indexOf("tutor") >= 0; });
+    var fastOther = fastAny.filter(function (x) { return fastGc.indexOf(x) < 0; });
+    function lst(a, n) { return names(a, n || 4).join(", ") + (a.length > (n || 4) ? "…" : ""); }
+    report.explorer = [1, 2, 3, 4, 5].map(function (b) {
+      var steps = [];
+      if (b === br) return { b: b, name: BR_NAME[b], here: true, text: L("Tu mazo está aquí") + (why.length ? L(": ") + why.join(L(" y ")) : "") + "." };
+      if (b < br) {
+        if (mld.length) steps.push(L("sacar la destrucción masiva de tierras (") + lst(mld) + ")");
+        if (b <= 3 && fastGc.length) steps.push(L("sacar el maná rápido Game Changer (") + lst(fastGc) + ")");
+        if (b === 4 && fastGc.length > 3) steps.push(L("dejar máximo 3 cartas de maná rápido Game Changer"));
+        if (b === 4 && gcN > 6) steps.push(L("dejar máximo 6 Game Changers"));
+        if (b === 3 && gcN - fastGc.length > 3) steps.push(L("dejar máximo 3 Game Changers (tienes ") + gcN + ")");
+        if (b <= 2 && gcN) steps.push(L("sacar todos los Game Changers (") + lst(gcList) + ")");
+        if (b <= 3 && two.length) steps.push(L("sacar una pieza de cada combo de 2 cartas (") + two.slice(0, 3).map(function (c) { return c.cards.join(" + "); }).join("; ") + ")");
+        if (b <= 3 && extraTurns.length > 1) steps.push(L("dejar un solo turno extra"));
+        if (b === 1) {
+          if (fastAny.length) steps.push(L("sacar todo el maná rápido, incluido Sol Ring (") + lst(fastAny) + ")");
+          if (extraTurns.length) steps.push(L("sacar los turnos extra"));
+          if (anyInf.length) steps.push(L("sacar los combos infinitos"));
+          if (power >= 6.5) steps.push(L("bajar el poder bajo 6,5 (menos tutores y robo)"));
+          steps.push(L("que el mazo sea temático antes que eficiente"));
+        }
+        return { b: b, name: BR_NAME[b], text: steps.length ? L("Para bajar: ") + steps.join("; ") + "." : L("Ya cumples sus reglas: depende de cómo juegue tu mesa.") };
+      }
+      // going up
+      if (b === 2) steps.push(br === 1 ? L("puedes sumar maná rápido como Sol Ring, un turno extra o un combo de 3+ cartas") : "");
+      if (b === 3) steps.push(L("sumar de 1 a 3 Game Changers que no sean maná rápido (por ejemplo tutores o robo fuerte)"));
+      if (b === 4) steps.push(L("sumar un combo de 2 cartas, maná rápido Game Changer (Mana Vault, Ancient Tomb…) o más de 3 Game Changers (máx. 6)"));
+      if (b === 5) steps.push(L("más de 6 Game Changers o más de 3 de maná rápido, o un mazo cEDH: combo de 2 cartas con muchos tutores y maná rápido"));
+      return { b: b, name: BR_NAME[b], text: L("Para subir: ") + steps.filter(Boolean).join("; ") + "." };
+    });
+
+    // ---- combos, with their steps and how early they go off
     var TAGN = { R: L("Despiadado"), S: L("Picante"), P: L("Poderoso"), O: L("Curioso"), C: L("Básico"), E: L("Exhibición"), B: L("Prohibido") };
-    var bd = "";
     var N = model.cards.reduce(function (a, x) { return a + (x.qty || 1); }, 0) || 99;
     var byName = {};
     allCards.forEach(function (x) { byName[x.name] = x; byName[x.name.split(" // ")[0]] = x; });
@@ -677,62 +706,74 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       var pcs = c.cards.map(function (n) { return byName[n] || byName[n.split(" // ")[0]] || { name: n, cmc: 3 }; });
       return MC.comboTurn(pcs, cmd, N, ext.rampN || (an.ramp ? an.ramp.effective : 8));
     }
-    function speedTxt(c) {
-      var sp = speed(c);
-      if (!sp || !sp.turn) return "";
-      return '<span class="mk">' + L("Con las piezas en mano: turno ") + sp.turn + (sp.turn <= 5 ? L(" (temprano)") : L(" (tardío)")) +
-        (c.cards.length > 1 ? L(" · las robas todas para ese turno el ") + Math.round(sp.draw * 100) + L("% de las partidas sin tutores") : "") + "</span>";
+    function comboLi(c, nearOne) {
+      var counts = /^[RSP]$/.test(c.tag), twoC = c.cards.length <= 2 && !c.extra;
+      var sp = nearOne ? null : speed(c);
+      var cardsH = c.cards.map(function (n) { return nearOne && n === c.miss[0] ? "<u>" + n + "</u>" : n; }).join(" + ");
+      var note = "";
+      if (!nearOne && twoC && !counts && c.tag) note = L("No cuenta como combo de 2 cartas para el bracket: Commander Spellbook lo marca «") + (TAGN[c.tag] || c.tag) + L("», apto para cualquier mesa.");
+      return "<li><b>" + cardsH + "</b>" + (c.extra ? L(" (y ") + c.extra + (c.extra === 1 ? L(" requisito más)") : L(" requisitos más)")) : "") +
+        (c.makes.length ? '<span class="mk res">' + c.makes.join(" · ") + "</span>" : "") +
+        (nearOne ? '<span class="mk">' + L("Te falta: ") + "<b>" + c.miss[0] + "</b></span>" : "") +
+        (sp && sp.turn ? '<span class="mk">' + L("Con las piezas en mano sale en el turno ") + sp.turn + (sp.turn <= 5 ? L(" (temprano)") : L(" (tardío)")) +
+          (c.cards.length > 1 ? L(" · las robas todas para ese turno el ") + Math.round(sp.draw * 100) + L("% de las partidas sin tutores") : "") + "</span>" : "") +
+        (note ? '<span class="mk">' + note + "</span>" : "") +
+        '<span class="ctag' + (counts ? " hot" : "") + '">' + (TAGN[c.tag] || c.tag || "—") +
+          (counts ? (twoC ? (nearOne ? (br <= 3 ? L(" · te subiría a bracket 4") : "") : L(" · sube el bracket")) : L(" · combo de 3+ cartas")) : "") + "</span>" +
+        (c.steps ? '<details class="steps"><summary>' + L("Ver pasos") + "</summary><p>" + esc2(c.steps).replace(/\n+/g, "<br>") + "</p></details>" : "") + "</li>";
     }
+    function esc2(s) { return String(s).replace(/[&<>"]/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]; }); }
     if (cb && !cb.failed) {
-      bd += '<p class="sub">' + L("Combos en tu lista") + " (" + combos.length + L(", según Commander Spellbook):") + "</p>";
-      bd += combos.length ? '<ul class="combos">' + combos.slice(0, 12).map(function (c) {
-        var counts = /^[RSP]$/.test(c.tag);
-        return "<li><b>" + c.cards.join(" + ") + "</b>" + (c.extra ? L(" (y ") + c.extra + (c.extra === 1 ? L(" requisito más)") : L(" requisitos más)")) : "") +
-          (c.makes.length ? '<span class="mk">' + c.makes.join(" · ") + "</span>" : "") + speedTxt(c) +
-          '<span class="ctag' + (counts ? " hot" : "") + '">' + (TAGN[c.tag] || c.tag) + (counts ? (c.cards.length <= 2 && !c.extra ? L(" · sube el bracket") : L(" · combo de 3+ cartas")) : "") + "</span></li>";
-      }).join("") + (combos.length > 12 ? "<li>… " + (combos.length - 12) + L(" más") + "</li>" : "") + "</ul>" : '<p class="hint">' + L("Ninguno.") + "</p>";
+      report.combosN = combos.length;
+      report.combos = combos.length ? '<ul class="combos">' + combos.slice(0, 15).map(function (c) { return comboLi(c); }).join("") +
+        (combos.length > 15 ? "<li>… " + (combos.length - 15) + L(" más") + "</li>" : "") + "</ul>" : '<p class="hint">' + L("No encontré combos en tu lista.") + "</p>";
       var near = (cb.near || []).filter(function (c) { return c.miss && c.miss.length === 1; }).slice(0, 8);
-      if (near.length) bd += '<p class="sub">' + L("Te falta una sola carta para estos combos:") + '</p><ul class="combos">' + near.map(function (c) {
-        var counts = /^[RSP]$/.test(c.tag), twoC = counts && c.cards.length <= 2 && !c.extra;
-        return "<li><b>" + c.cards.map(function (n) { return n === c.miss[0] ? "<u>" + n + "</u>" : n; }).join(" + ") + "</b>" +
-          '<span class="mk">' + L("Falta: ") + c.miss[0] + (c.makes.length ? " · " + c.makes.join(" · ") : "") + "</span>" +
-          '<span class="ctag' + (counts ? " hot" : "") + '">' + (TAGN[c.tag] || c.tag || "—") + (twoC && br <= 3 ? L(" · te subiría a bracket 4") : "") + "</span></li>";
-      }).join("") + "</ul>";
-    } else if (!cb) bd += '<p class="hint">' + L("Buscando combos en Commander Spellbook…") + "</p>";
-    else bd += '<p class="hint">' + L("No pude revisar combos (Commander Spellbook no respondió).") + "</p>";
-    var tutorList = cards.filter(function (x) { return (x.tags || []).indexOf("tutor") >= 0; });
-    var rows = [
-      ["Game Changers", gcList, L("máx. 3 en Clash, 6 en High-Power")],
-      [L("Maná rápido (Game Changer)"), fastGc, L("no va en Clash; máx. 3 en High-Power")],
-      [L("Otro maná rápido"), fastAny.filter(function (x) { return fastGc.indexOf(x) < 0; }), L("solo te saca del bracket 1")],
-      [L("Tutores"), tutorList, L("suben el poder, no el bracket")],
-      [L("Turnos extra"), extraTurns, L("máx. 1 hasta Clash")],
-      [L("Destrucción masiva de tierras"), mld, L("solo en Unlimited")]
+      report.near = near.length ? '<ul class="combos">' + near.map(function (c) { return comboLi(c, true); }).join("") + "</ul>" : "";
+    } else report.combos = '<p class="hint">' + (!cb ? L("Buscando combos en Commander Spellbook…") : L("No pude revisar combos (Commander Spellbook no respondió).")) + "</p>";
+
+    // ---- every list behind the numbers, folded
+    var rampList = cards.filter(function (x) { return RAMP.indexOf(x.kind) >= 0 || (x.tags || []).indexOf("treasure") >= 0 || (x.tags || []).indexOf("ritual") >= 0; });
+    var winCards = [];
+    (an.wins || []).forEach(function (w) { (w.payAll || w.pay || []).forEach(function (n) { if (winCards.indexOf(n) < 0) winCards.push(n); }); });
+    (an.combatPay || []).forEach(function (x) { var n = x.name || x; if (winCards.indexOf(n) < 0) winCards.push(n); });
+    var groups = [
+      ["Game Changers", gcList.map(function (x) { return x.name; }), L("máx. 3 en Clash, 6 en High-Power")],
+      [L("Cierres de partida"), winCards, L("cartas que ganan con tu mesa normal")],
+      [L("Tutores"), names(tutorList, 99), L("suben el poder, no el bracket")],
+      [L("Maná rápido"), names(fastAny, 99), fastGc.length ? L("los Game Changer de esta lista no van en Clash") : L("solo te saca del bracket 1")],
+      ["Ramp", names(rampList, 99), ""],
+      [L("Turnos extra"), names(extraTurns, 99), L("máx. 1 hasta Clash")],
+      [L("Destrucción masiva de tierras"), names(mld, 99), L("solo en Unlimited")]
     ];
-    bd += '<p class="sub">' + L("Lo que mira el bracket:") + '</p><ul class="cats">' + rows.map(function (r) {
-      return "<li><b>" + r[0] + " · " + r[1].length + "</b> " + (r[1].length ? names(r[1], 8).join(", ") + (r[1].length > 8 ? "…" : "") : "—") + ' <span class="mk">(' + r[2] + ")</span></li>";
-    }).join("") + "</ul>";
-    var MET = [["tutor", L("Tutores")], ["combo", L("Combos")], ["gc", "Game Changers"], ["curve", L("Curva")], ["draw", L("Robo")], ["ramp", "Ramp"], ["removal", L("Interacción")]];
-    bd += '<p class="sub">' + L("Poder ") + pw + L("/10, por partes:") + '</p><div class="pbars">' + MET.map(function (m) {
-      return '<div class="pb"><span>' + m[1] + '</span><i style="--v:' + Math.round(sub[m[0]] * 10) + '%"></i><b>' + sub[m[0]].toFixed(1).replace(".", L.dec) + "</b></div>";
-    }).join("") + "</div>";
-    if (saltMap) bd += '<p class="sub">' + L("Sal (cartas que molestan a la mesa, según EDHREC): ") + sub.salt.toFixed(1).replace(".", L.dec) + "/10</p>" +
-      (salty.length ? '<p class="hint">' + salty.slice(0, 8).map(function (x) { return x.name + " (" + x.salt.toFixed(1).replace(".", L.dec) + ")"; }).join(", ") + (salty.length > 8 ? "…" : "") + "</p>" : '<p class="hint">' + L("Ninguna carta de la lista de sal.") + "</p>");
-    // deck profile, like EDHcheck's five axes
+    report.lists = groups.map(function (g) {
+      return '<details class="grp"' + '><summary><b>' + g[0] + "</b><span>" + g[1].length + "</span></summary>" +
+        (g[1].length ? "<p>" + g[1].map(esc2).join(", ") + "</p>" : '<p class="hint">' + L("Ninguna.") + "</p>") + (g[2] ? '<p class="hint">' + g[2] + "</p>" : "") + "</details>";
+    }).join("");
+
+    // ---- deck profile, five axes like EDHcheck's
     var protN0 = cards.filter(function (x) { return (x.tags || []).indexOf("protect") >= 0; }).length;
     var gyN = cards.filter(function (x) { return (x.tags || []).indexOf("graveyard") >= 0; }).length;
     var avg2 = function () { var a = arguments, t = 0; for (var i = 0; i < a.length; i++) t += a[i]; return t / a.length; };
     var prof = [
-      [L("Velocidad"), avg2(sub.curve, sub.ramp, cl(fastAny.length * 2.5))],
-      [L("Consistencia"), avg2(sub.tutor, sub.draw)],
-      [L("Interacción"), sub.removal],
-      [L("Sinergia"), synScore],
-      [L("Resistencia"), cl((protN0 + an.wipe * 0.5 + gyN * 0.5) * 1.1)]
+      [L("Velocidad"), avg2(sub.curve, sub.ramp, cl(fastAny.length * 2.5)), L("qué tan rápido despliega")],
+      [L("Consistencia"), avg2(sub.tutor, sub.draw), L("qué tan seguido encuentra lo que necesita")],
+      [L("Interacción"), sub.removal, L("cuánto responde a los demás")],
+      [L("Sinergia"), synScore, L("cuántas cartas empujan el mismo plan")],
+      [L("Resistencia"), cl((protN0 + an.wipe * 0.5 + gyN * 0.5) * 1.1), L("cuánto aguanta respuestas y barridos")]
     ];
-    if (saltMap) prof.push([L("Sal"), sub.salt]);
-    bd += '<p class="sub">' + L("Perfil del mazo:") + '</p><div class="pbars">' + prof.map(function (m) {
-      return '<div class="pb"><span>' + m[0] + '</span><i style="--v:' + Math.round(m[1] * 10) + '%"></i><b>' + m[1].toFixed(1).replace(".", L.dec) + "</b></div>";
-    }).join("") + "</div>";
+    if (saltMap) prof.push([L("Sal"), sub.salt, L("cuánto molesta a la mesa")]);
+    report.profile = prof.map(function (m) { return { label: m[0], v: m[1], hint: m[2] }; });
+    // interaction in detail
+    var remN = cards.filter(function (x) { var t = x.tags || []; return t.indexOf("removal") >= 0 && t.indexOf("wipe") < 0; });
+    var cntN = cards.filter(function (x) { return (x.tags || []).indexOf("counter") >= 0; });
+    var wipeN = cards.filter(function (x) { return (x.tags || []).indexOf("wipe") >= 0; });
+    var interAll = remN.concat(cntN.filter(function (x) { return remN.indexOf(x) < 0; })).concat(wipeN.filter(function (x) { return remN.indexOf(x) < 0 && cntN.indexOf(x) < 0; }));
+    var instN = interAll.filter(function (x) { return x.inst; }).length;
+    report.interaction = { n: interAll.length, removal: remN.length, counters: cntN.length, wipes: wipeN.length, pct: interAll.length / nonl, inst: interAll.length ? instN / interAll.length : 0 };
+    report.rampPct = rampN0 / nonl; report.drawPct = drawN0 / nonl;
+    report.speed = prof[0][1]; report.consistency = prof[1][1];
+    report.parts = [["tutor", L("Tutores")], ["combo", L("Combos")], ["gc", "Game Changers"], ["curve", L("Curva")], ["draw", L("Robo")], ["ramp", "Ramp"], ["removal", L("Interacción")]]
+      .concat(saltMap ? [["salt", L("Sal")]] : []).map(function (m) { return { label: m[1], v: sub[m[0]], w: W8[m[0]] }; });
     // power drivers
     var up = [], seenUp = {};
     function pushUp(n) { if (!seenUp[n]) { seenUp[n] = 1; up.push(n); } }
@@ -742,10 +783,15 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     counting.forEach(function (c) { c.cards.forEach(pushUp); });
     salty.slice(0, 3).forEach(function (x) { pushUp(x.name); });
     var downs = cards.filter(function (x) { return x.cmc >= 6 && (x.tags || []).indexOf("finisher") < 0; }).sort(function (a, b) { return b.cmc - a.cmc; });
-    bd += '<p class="sub">' + L("Lo que sube tu poder:") + '</p><p class="hint">' + (up.length ? up.slice(0, 12).join(", ") + (up.length > 12 ? "…" : "") : L("nada en especial: sin Game Changers, tutores ni combos.")) + "</p>";
-    if (downs.length) bd += '<p class="sub">' + L("Lo que lo frena:") + '</p><p class="hint">' + L("cartas de coste 6 o más: ") + names(downs, 6).join(", ") + (downs.length > 6 ? "…" : "") + "</p>";
-    var brTip = tips.filter(function (t) { return t.power; })[0];
-    brTip.text += '<div class="bdown">' + bd + "</div>";
+    report.up = up; report.down = names(downs, 8);
+    report.salty = salty;
+
+    // ---- legality: banned cards, cards outside the commander's colours, deck size
+    var cmdId = (model.commanderCards || []).map(function (c) { return c.identity || ""; }).join("");
+    var illegal = allCards.filter(function (x) { return x.legal && x.legal !== "legal"; });
+    var offId = cmdId || (model.commanderCards || []).length ? model.cards.filter(function (x) { return (x.identity || "").split("").some(function (c) { return cmdId.indexOf(c) < 0; }); }) : [];
+    var size = N + (model.commanderCards || []).length;
+    report.legal = { banned: names(illegal, 10), offId: names(offId, 10), size: size };
 
     // ---- price, and cheaper cards that do the same job (EDHcheck's budget alternatives)
     var priced = allCards.filter(function (x) { return x.usd != null; });
@@ -766,6 +812,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
         usedAlt[alt.c.name] = 1;
         cheapSwaps.push({ out: x.name, outNote: money(x.usd), inn: alt.c.name, inNote: money(alt.c.usd) + (alt.incl ? L(" · en ") + Math.round(alt.incl * 100) + L("% de los mazos") : ""), img: alt.c.img, role: ROLE_ES[rl] });
       });
+      report.price = total;
       add("info", "coin", L("Precio del mazo"),
         L("Tu mazo cuesta cerca de <b>") + money(total) + L("</b> (precios de Scryfall en dólares, de la edición que trae tu lista o la más común)") +
         (landCost >= 50 ? L(", de los cuales ") + money(landCost) + L(" son tierras") : "") + ". " +
@@ -777,7 +824,9 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     var order = { bad: 0, warn: 1, info: 2, good: 3 };
     var first = tips.filter(function (t) { return t.pin; });
     var rest = tips.filter(function (t) { return first.indexOf(t) < 0; }).sort(function (x, y) { return order[x.level] - order[y.level]; });
-    return first.concat(rest);
+    var out = first.concat(rest);
+    out.report = report;
+    return out;
   }
 
   /* One EDHREC theme page for the commander (e.g. .../jalira-master-polymorphist/polymorph.json):
