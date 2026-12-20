@@ -10,7 +10,7 @@
 
   var state = { decks: loadDecks(), cur: null, results: null, sweep: null };
   // Address of the app's go-between for primers (Cloudflare Worker).
-  var DEFAULT_PROXY = "";
+  var DEFAULT_PROXY = "https://grimorio-primers.cuentasywea3.workers.dev";
   (function () {
     var q = new URLSearchParams(location.search).get("proxy");
     if (q && /^https:\/\/[\w.-]+(\/[\w./-]*)?$/.test(q)) try { localStorage.setItem("grimorio.proxy", q.replace(/\/+$/, "")); } catch (e) { /* ignore */ }
@@ -350,7 +350,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=7");
+    var w = new Worker("worker.js?v=8");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
