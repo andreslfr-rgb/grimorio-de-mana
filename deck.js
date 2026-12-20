@@ -89,6 +89,11 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     return m ? m[1] : null;
   }
 
+  function manaboxId(url) {
+    var m = String(url).match(/manabox\.app\/decks\/([A-Za-z0-9_\-]+)/);
+    return m ? m[1] : null;
+  }
+
   /* Tries Moxfield's public API from the browser. Moxfield often refuses
    * requests from other sites; the caller then asks for the text export. */
   function fetchMoxfield(url, fetchFn) {
@@ -457,7 +462,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
 
   var api = { parseList: parseList, lookup: lookup, classify: classify, buildModel: buildModel,
               summarize: summarize, fetchMoxfield: fetchMoxfield, tagCard: tagCard, cardEntry: cardEntry, TAG_VERSION: TAG_VERSION,
-              moxfieldId: moxfieldId, deckColors: deckColors, KINDS: KINDS, LAND_KINDS: LAND_KINDS,
+              moxfieldId: moxfieldId, manaboxId: manaboxId, deckColors: deckColors, KINDS: KINDS, LAND_KINDS: LAND_KINDS,
               RAMP_KINDS: RAMP_KINDS, DRAW_KINDS: DRAW_KINDS, _cache: cache };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.DeckTools = api;

@@ -100,13 +100,25 @@
     var p;
     if (activeTab() === "link") {
       var url = $("deckLink").value.trim();
-      if (!D.moxfieldId(url)) { setStatus(L("Pega un link como https://moxfield.com/decks/…"), true); btn.disabled = false; return; }
-      setStatus(L("Consultando a Moxfield…"));
       var px = proxyUrl();
+      var mbId = D.manaboxId(url);
+      if (!D.moxfieldId(url) && !mbId) { setStatus(L("Pega un link como https://moxfield.com/decks/… o https://manabox.app/decks/…"), true); btn.disabled = false; return; }
+      if (mbId) {
+        setStatus(L("Consultando a ManaBox…"));
+        p = fetch(px + "/manabox/deck/" + mbId).then(function (r) { return r.json(); }).then(function (d) {
+          if (!d || !d.text) throw new Error(d && d.error);
+          return d;
+        }).then(function (d) { return importText(d.text, name || d.name || L("Mazo de ManaBox")); }, function () {
+          setTab("text");
+          throw new Error(L("No pude leer ese link de ManaBox. Revisa que el mazo esté compartido, o copia la lista en ManaBox (menú ⋯ → Compartir → Texto) y pégala en esta pestaña."));
+        });
+      } else {
+      setStatus(L("Consultando a Moxfield…"));
       p = D.fetchMoxfield(url, px ? function (u) { return fetch(px + "/moxfield/deck/" + D.moxfieldId(url)); } : null).then(function (r) { return importText(r.text, name || r.name); }, function () {
         setTab("text");
         throw new Error(L("Moxfield no dejó leer el mazo desde aquí. Copia la lista en Moxfield (Más → Exportar → Copiar texto plano) y pégala en esta pestaña."));
       });
+      }
     } else {
       p = importText($("deckText").value, name);
     }
@@ -351,7 +363,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=11");
+    var w = new Worker("worker.js?v=12");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {

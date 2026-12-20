@@ -1,6 +1,6 @@
 /* Offline support: keep the app's own files, fetch fresh when online. */
-var CACHE = "grimorio-v11";
-var FILES = ["./", "index.html", "style.css?v=11", "i18n.js?v=11", "sim.js?v=11", "deck.js?v=11", "advisor.js?v=11", "app.js?v=11", "worker.js?v=11",
+var CACHE = "grimorio-v12";
+var FILES = ["./", "index.html", "style.css?v=12", "i18n.js?v=12", "sim.js?v=12", "deck.js?v=12", "advisor.js?v=12", "app.js?v=12", "worker.js?v=12",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-180.png",
   "fonts/cinzel.woff2", "fonts/inter.woff2"];
 

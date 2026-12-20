@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="Grimorio">
 <link rel="preload" href="fonts/cinzel.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <!-- Icon set (original line icons) -->
@@ -98,7 +98,7 @@
     <div class="panel">
       <div class="seg" role="tablist">
         <button role="tab" class="seg-btn active" data-tab="text" aria-selected="true"><svg class="ic"><use href="#i-paste"/></svg>Pegar lista</button>
-        <button role="tab" class="seg-btn" data-tab="link" aria-selected="false"><svg class="ic"><use href="#i-link"/></svg>Link de Moxfield</button>
+        <button role="tab" class="seg-btn" data-tab="link" aria-selected="false"><svg class="ic"><use href="#i-link"/></svg>Link</button>
       </div>
 
       <div class="tabpane" data-pane="text">
@@ -113,9 +113,9 @@
       </div>
 
       <div class="tabpane hidden" data-pane="link">
-        <label class="field-label" for="deckLink">Link de tu mazo en Moxfield</label>
-        <input id="deckLink" type="url" inputmode="url" placeholder="https://moxfield.com/decks/…">
-        <p class="hint">Moxfield a veces bloquea las lecturas desde otras apps. Si falla, copia el texto en <i>Pegar lista</i>.</p>
+        <label class="field-label" for="deckLink">Link de tu mazo en Moxfield o ManaBox</label>
+        <input id="deckLink" type="url" inputmode="url" placeholder="https://moxfield.com/decks/… o https://manabox.app/decks/…">
+        <p class="hint">Si el link no funciona, copia el texto de tu mazo en <i>Pegar lista</i>.</p>
       </div>
 
       <label class="field-label" for="deckName">Nombre (opcional)</label>
@@ -254,10 +254,10 @@
 
 <div class="tooltip hidden" id="tooltip" role="tooltip"></div>
 
-<script src="i18n.js?v=11"></script>
-<script src="sim.js?v=11"></script>
-<script src="deck.js?v=11"></script>
-<script src="advisor.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="i18n.js?v=12"></script>
+<script src="sim.js?v=12"></script>
+<script src="deck.js?v=12"></script>
+<script src="advisor.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

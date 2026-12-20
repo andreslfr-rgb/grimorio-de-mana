@@ -11,6 +11,8 @@
  *       -> { id, name, views, url, primer, cards: [{ n, q, c: [categories] }] }
  *   /moxfield/deck/<publicId>
  *       -> Moxfield's deck JSON (used to import a deck from its link)
+ *   /manabox/deck/<id>
+ *       -> { name, text } plain decklist from a shared ManaBox link
  *   /moxfield/search?commander=Jalira, Master Polymorphist
  *       -> { decks: [{ id, name, views, hasPrimer, updated }] }
  *   /moxfield/primer/<publicId>
@@ -104,6 +106,9 @@ async function route(url, env) {
     return json(d);
   }
 
+  m = p.match(/^\/manabox\/deck\/([A-Za-z0-9_-]{6,60})$/);
+  if (m) return json(await manaboxDeck(m[1]));
+
   if (p === "/moxfield/search") {
     const cmd = (url.searchParams.get("commander") || "").split(" // ")[0].slice(0, 120);
     if (!cmd) return json({ error: "falta commander" }, 400);
@@ -181,6 +186,54 @@ async function moxCardId(env, name) {
   const id = card ? card.id : null;
   if (id) await cache.put(key, new Response(JSON.stringify({ id }), { headers: { "Cache-Control": "public, max-age=2592000" } }));
   return id;
+}
+
+// ---- ManaBox: the shared deck page carries the deck as JSON inside an
+// <astro-island props="..."> attribute ([type, value] pairs). boardCategory
+// 0 = commander, 4 = sideboard, 5 = maybeboard, the rest is the main deck.
+async function manaboxDeck(id) {
+  const r = await fetch("https://manabox.app/decks/" + id, { headers: { "User-Agent": UA, "Accept": "text/html" }, cf: { cacheTtl: 600 } });
+  if (!r.ok) throw new Error("ManaBox respondió " + r.status);
+  const html = await r.text();
+  let deck = null;
+  const re = /<astro-island\b[^>]*\sprops="([^"]*)"/g;
+  let mm;
+  while ((mm = re.exec(html)) && !deck) {
+    try {
+      const data = unwrapAstro(JSON.parse(decodeEntities(mm[1])));
+      const d = data && (data.deck || data);
+      if (d && Array.isArray(d.cards) && d.cards.length) deck = d;
+    } catch (e) { /* next island */ }
+  }
+  let cards = deck ? deck.cards.map(c => ({ n: c.name, q: +c.quantity || 1, b: c.boardCategory })) : [];
+  if (!cards.length) { // older pages: loose pattern
+    const pat = /"name":\[0,"([^"]+)"\],"quantity":\[0,(\d+)\],"boardCategory":\[0,(\d+)\]/g;
+    const flat = decodeEntities(html);
+    while ((mm = pat.exec(flat))) cards.push({ n: mm[1], q: +mm[2], b: +mm[3] });
+  }
+  if (!cards.length) throw new Error("no encontré el mazo en la página de ManaBox (¿es público?)");
+  const seen = {}, cmd = [], main = [];
+  cards.forEach(c => {
+    if (!c.n || c.b === 4 || c.b === 5) return;
+    const k = (c.b === 0 ? "C|" : "M|") + c.n;
+    if (seen[k]) return; seen[k] = 1;
+    (c.b === 0 ? cmd : main).push(c.q + " " + c.n);
+  });
+  const t = /<title>([^<]*)<\/title>/.exec(html);
+  const name = (deck && deck.name) || (t ? decodeEntities(t[1]).replace(/\s*[|–-]\s*ManaBox.*$/i, "").trim() : "");
+  return { name, text: (cmd.length ? "Commander\n" + cmd.join("\n") + "\n\n" : "") + "Deck\n" + main.join("\n") };
+}
+function unwrapAstro(v) {
+  if (Array.isArray(v)) {
+    if (v.length === 2 && typeof v[0] === "number") return unwrapAstro(v[1]);
+    return v.map(unwrapAstro);
+  }
+  if (v && typeof v === "object") { const o = {}; for (const k in v) o[k] = unwrapAstro(v[k]); return o; }
+  return v;
+}
+function decodeEntities(s) {
+  return String(s).replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&#(\d+);/g, (a, n) => String.fromCharCode(+n)).replace(/&amp;/g, "&");
 }
 
 // Moxfield primers are Markdown; keep plain text.

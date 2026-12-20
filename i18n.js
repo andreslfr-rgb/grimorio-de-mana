@@ -526,7 +526,15 @@
     "Inicio": "Home",
     "Secciones": "Sections",
     "cambiar por": "swap for",
-    " y <b>": " and <b>"
+    " y <b>": " and <b>",
+    "Pega un link como https://moxfield.com/decks/… o https://manabox.app/decks/…": "Paste a link like https://moxfield.com/decks/… or https://manabox.app/decks/…",
+    "Consultando a ManaBox…": "Asking ManaBox…",
+    "Mazo de ManaBox": "ManaBox deck",
+    "No pude leer ese link de ManaBox. Revisa que el mazo esté compartido, o copia la lista en ManaBox (menú ⋯ → Compartir → Texto) y pégala en esta pestaña.": "I couldn't read that ManaBox link. Check that the deck is shared, or copy the list in ManaBox (menu ⋯ → Share → Text) and paste it in this tab.",
+    "Link": "Link",
+    "Link de tu mazo en Moxfield o ManaBox": "Link to your deck on Moxfield or ManaBox",
+    "https://moxfield.com/decks/… o https://manabox.app/decks/…": "https://moxfield.com/decks/… or https://manabox.app/decks/…",
+    "Si el link no funciona, copia el texto de tu mazo en": "If the link doesn't work, copy your deck's text in"
   };
 
   function L(s) { return lang === "en" && Object.prototype.hasOwnProperty.call(EN, s) ? EN[s] : s; }
