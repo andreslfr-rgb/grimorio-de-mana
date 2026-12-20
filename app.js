@@ -410,7 +410,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=19");
+    var w = new Worker("worker.js?v=20");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -882,7 +882,7 @@
         return '<button type="button" data-b="' + e.b + '" class="' + (e.here ? "here " : "") + (e.b === sel ? "sel" : "") + '" style="--tone:' + bTone[e.b] + '"><b>' + e.b + "</b><span>" + e.name + "</span>" + (e.here ? "<em>" + L("Actual") + "</em>" : "") + "</button>";
       }).join("") + '</div><p class="brx">' + (ex ? "<b>" + L("Bracket ") + ex.b + " · " + ex.name + ":</b> " + ex.text : "") + "</p></div></div>";
     html += '<p class="verdict">' + rep.verdict + "</p>";
-    html += '<p class="sub">' + L("Combos infinitos y cierres en tu lista") + (rep.combosN != null ? " (" + rep.combosN + ")" : "") + "</p>" + rep.combos;
+    html += '<p class="sub">' + L("Combos en tu lista") + "</p>" + rep.combos;
     if (rep.near) html += '<p class="sub">' + L("Te falta una sola carta para estos combos") + "</p>" + rep.near;
     (extraTips || []).forEach(function (t) { html += '<p class="sub">' + esc(t.title) + "</p><p>" + t.text + "</p>"; });
     html += '<p class="sub">' + L("Las listas detrás de los números") + "</p>" + rep.lists;
@@ -935,7 +935,7 @@
     html += '<div class="sum-mb"><span class="k">' + L("Precio") + "</span><b>" + (rep && rep.price ? "US$" + Math.round(rep.price) : "—") + "</b><span>" + (s.total + state.cur.model.commanderCards.length) + L(" cartas") + "</span></div></div>";
     if (rep) {
       var it = rep.interaction;
-      var tiles = [[L("Coste promedio"), num(rep.avgMv, 2)], [L("Tutores"), rep.tutors], ["Ramp", pct(rep.rampPct)], [L("Robo"), pct(rep.drawPct)], [L("Interacción"), pct(it.pct)], [L("Combos"), rep.combosN == null ? "…" : rep.combosN], ["Game Changers", rep.gcN]];
+      var tiles = [[L("Coste promedio"), num(rep.avgMv, 2)], [L("Tutores"), rep.tutors], ["Ramp", pct(rep.rampPct)], [L("Robo"), pct(rep.drawPct)], [L("Interacción"), pct(it.pct)], [L("Combos que ganan"), rep.combosN == null ? "…" : rep.combosN], ["Game Changers", rep.gcN]];
       if (rep.salt != null) tiles.push([L("Sal"), num(rep.salt, 1)]);
       html += '<div class="sum-tiles">' + tiles.map(function (t) { return "<div><b>" + t[1] + "</b><span>" + t[0] + "</span></div>"; }).join("") + "</div>";
       html += '<div class="sum-meters">' + [[L("Velocidad"), rep.speed], [L("Consistencia"), rep.consistency]].concat(rep.salt != null ? [[L("Sal"), rep.salt]] : []).map(function (x) {
@@ -1112,7 +1112,7 @@
   function cbKey(m) {
     var names = m.cards.map(function (x) { return x.name; }).concat((m.commanderCards || []).map(function (c) { return "*" + c.name; })).sort().join("|");
     var h = 0; for (var i = 0; i < names.length; i++) h = (h * 31 + names.charCodeAt(i)) | 0;
-    return "grimorio.cb3." + (h >>> 0).toString(36) + "." + names.length;
+    return "grimorio.cb4." + (h >>> 0).toString(36) + "." + names.length;
   }
   function cbLoad(m) {
     var k = cbKey(m);
@@ -1124,7 +1124,7 @@
   function slimOne(v, have) {
     var cards = (v.uses || []).map(function (u) { return u.card && u.card.name; }).filter(Boolean);
     var o = { cards: cards, extra: (v.requires || []).length, tag: v.bracketTag || "",
-              makes: (v.produces || []).map(function (p) { return p.feature && p.feature.name; }).filter(Boolean).slice(0, 3),
+              makes: (v.produces || []).map(function (p) { return p.feature && p.feature.name; }).filter(Boolean).slice(0, 8),
               steps: String(v.description || "").slice(0, 900) };
     if (have) o.miss = cards.filter(function (n) { return !have[n.toLowerCase()] && !have[n.split(" // ")[0].toLowerCase()]; });
     return o;
@@ -1427,7 +1427,7 @@
   }
   var pdfLibs = null;
   function loadPdfLibs() {
-    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=19"), loadScript("vendor/jspdf.umd.min.js?v=19")])
+    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=20"), loadScript("vendor/jspdf.umd.min.js?v=20")])
       .catch(function (e) { pdfLibs = null; throw e; });
     return pdfLibs;
   }

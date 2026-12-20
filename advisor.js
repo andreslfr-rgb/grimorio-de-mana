@@ -587,6 +587,35 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     var counting = combos.filter(function (c) { return /^[RSP]$/.test(c.tag); });   // Ruthless, Spicy, Powerful
     var two = counting.filter(function (c) { return c.cards.length <= 2 && !c.extra; });
     var anyInf = combos.filter(function (c) { return /infinite/i.test(c.makes.join(" ")); });
+    // What each combo gives you: a win, value, or a loop with no payoff
+    // (e.g. Twincast + Reverberate: endless magecraft triggers and nothing else).
+    var WIN_RE = /win the game|lose[s]? the game|infinite (damage|life ?loss|lifeloss|mill(ing)?|poison|combat|attack|drain)|near-infinite (damage|life ?loss)|each opponent loses|infinite (opponent|opponents)/i;
+    var VALUE_RE = /mana|card draw|draw|token|extra turn|life ?gain|treasure|untap|etb|ltb|enters|leaves|dies|death|sacrifice|counters|tutor|search|cast|copies of|storm/i;
+    function comboKind(c) {
+      var t = c.makes.join(" | ");
+      if (WIN_RE.test(t)) return "win";
+      if (/magecraft|trigger/i.test(t) && !/mana|draw|token|damage|life/i.test(t)) return "loop";
+      return VALUE_RE.test(t) ? "value" : "loop";
+    }
+    combos.forEach(function (c) { c.kind = comboKind(c); });
+    // Variants of the same combo (all but one piece shared, same kind) count once.
+    function families(list) {
+      var fam = [];
+      list.forEach(function (c) {
+        var f = fam.filter(function (g) {
+          return g.some(function (d) {
+            var shared = c.cards.filter(function (n) { return d.cards.indexOf(n) >= 0; }).length;
+            return shared >= Math.min(c.cards.length, d.cards.length) - 1 && shared >= 1;
+          });
+        })[0];
+        if (f) f.push(c); else fam.push([c]);
+      });
+      return fam;
+    }
+    var winFam = families(combos.filter(function (c) { return c.kind === "win"; }));
+    var valFam = families(combos.filter(function (c) { return c.kind === "value"; }));
+    // Power counts winning combos, plus strong (R/S/P) value combos, one per family.
+    var powerFam = winFam.length + families(combos.filter(function (c) { return c.kind === "value" && /^[RSP]$/.test(c.tag); })).length;
     // power, 0 to 10
     var nonl = cards.length || 1;
     var avgMv = cards.reduce(function (a, x) { return a + (x.cmc || 0) * (x.qty || 1); }, 0) / Math.max(1, cards.reduce(function (a, x) { return a + (x.qty || 1); }, 0));
@@ -594,7 +623,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     var rampN0 = an.ramp ? an.ramp.effective : 0;
     function cl(v) { return Math.max(0, Math.min(10, v)); }
     var sub = {
-      tutor: cl(tutors * 0.9), combo: cl(counting.length * 3.2), gc: cl(gcN * 1.7),
+      tutor: cl(tutors * 0.9), combo: cl(powerFam * 3.2), gc: cl(gcN * 1.7),
       curve: cl((4.4 - avgMv) / 2.2 * 10), draw: cl(drawN0 * 0.75), ramp: cl(rampN0 / nonl * 32), removal: cl(an.interaction * 0.75)
     };
     var W8 = { tutor: 18, combo: 15, gc: 15, curve: 12, draw: 12, ramp: 10, removal: 8 };
@@ -713,7 +742,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       var note = "";
       if (!nearOne && twoC && !counts && c.tag) note = L("No cuenta como combo de 2 cartas para el bracket: Commander Spellbook lo marca «") + (TAGN[c.tag] || c.tag) + L("», apto para cualquier mesa.");
       return "<li><b>" + cardsH + "</b>" + (c.extra ? L(" (y ") + c.extra + (c.extra === 1 ? L(" requisito más)") : L(" requisitos más)")) : "") +
-        (c.makes.length ? '<span class="mk res">' + c.makes.join(" · ") + "</span>" : "") +
+        (c.makes.length ? '<span class="mk res">' + c.makes.slice(0, 3).map(trRes).join(" · ") + "</span>" : "") +
         (nearOne ? '<span class="mk">' + L("Te falta: ") + "<b>" + c.miss[0] + "</b></span>" : "") +
         (sp && sp.turn ? '<span class="mk">' + L("Con las piezas en mano sale en el turno ") + sp.turn + (sp.turn <= 5 ? L(" (temprano)") : L(" (tardío)")) +
           (c.cards.length > 1 ? L(" · las robas todas para ese turno el ") + Math.round(sp.draw * 100) + L("% de las partidas sin tutores") : "") + "</span>" : "") +
@@ -723,11 +752,45 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
         (c.steps ? '<details class="steps"><summary>' + L("Ver pasos") + "</summary><p>" + esc2(c.steps).replace(/\n+/g, "<br>") + "</p></details>" : "") + "</li>";
     }
     function esc2(s) { return String(s).replace(/[&<>"]/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]; }); }
+    // The most common Spellbook results, in plain Spanish.
+    var RES_ES = [[/^win the game$/i, "Ganas la partida"], [/^each opponent loses the game$/i, "Cada oponente pierde la partida"],
+      [/^infinite damage$/i, "Daño infinito"], [/^infinite life ?loss$|^infinite lifeloss$/i, "Pérdida de vida infinita"], [/^infinite lifegain$/i, "Vida infinita"],
+      [/^infinite colou?rless mana$/i, "Maná incoloro infinito"], [/^infinite colou?red mana$/i, "Maná de color infinito"], [/^infinite mana$/i, "Maná infinito"],
+      [/^infinite card draw$/i, "Robo infinito"], [/^infinite mill$/i, "Molienda infinita"], [/^infinite magecraft triggers$/i, "Disparos de magecraft infinitos"],
+      [/^infinite storm count$/i, "Tormenta infinita"], [/^infinite tokens?$/i, "Fichas infinitas"], [/^infinite turns$/i, "Turnos infinitos"],
+      [/^infinite ETB$/i, "Entradas al campo infinitas"], [/^infinite death triggers$/i, "Muertes infinitas"], [/^damage each turn$/i, "Daño cada turno"]];
+    function trRes(t) {
+      if (L.lang === "en") return t;
+      for (var i = 0; i < RES_ES.length; i++) if (RES_ES[i][0].test(t)) return RES_ES[i][1];
+      return t;
+    }
+    function famLi(fam) {
+      var sorted = fam.map(function (c) { return { c: c, sp: speed(c) }; }).sort(function (x, y) { return ((x.sp && x.sp.turn) || 99) - ((y.sp && y.sp.turn) || 99); });
+      var lead = sorted[0].c, sp0 = sorted[0].sp;
+      var res = lead.makes.filter(function (t) { return WIN_RE.test(t); })[0] || lead.makes[0] || "";
+      var hot = fam.some(function (c) { return /^[RSP]$/.test(c.tag); });
+      var twoUp = fam.some(function (c) { return /^[RSP]$/.test(c.tag) && c.cards.length <= 2 && !c.extra; });
+      return "<li><span class=\"cres\">" + esc2(trRes(res)) + "</span>" + sorted.map(function (o) {
+        var c = o.c;
+        return '<div class="cvar"><b>' + c.cards.map(esc2).join(" + ") + "</b>" + (c.extra ? L(" (y ") + c.extra + (c.extra === 1 ? L(" requisito más)") : L(" requisitos más)")) : "") +
+          (o.sp && o.sp.turn ? '<span class="mk">' + L("Turno ") + o.sp.turn + (o.sp.turn <= 5 ? L(" (temprano)") : L(" (tardío)")) + (c.cards.length > 1 ? L(" · juntas sin tutores para ese turno: ") + (o.sp.draw < 0.01 ? "<1%" : Math.round(o.sp.draw * 100) + "%") : "") + "</span>" : "") + "</div>";
+      }).join("") +
+        (fam.length > 1 ? '<span class="mk">' + L("Son variantes del mismo combo: cuentan como uno para el poder.") + "</span>" : "") +
+        '<span class="ctag' + (hot ? " hot" : "") + '">' + (TAGN[lead.tag] || lead.tag || "—") + (twoUp ? L(" · sube a bracket 4") : "") + "</span>" +
+        (lead.steps ? '<details class="steps"><summary>' + L("Ver pasos") + "</summary><p>" + esc2(lead.steps).replace(/\n+/g, "<br>") + "</p></details>" : "") + "</li>";
+    }
     if (cb && !cb.failed) {
-      report.combosN = combos.length;
-      report.combos = combos.length ? '<ul class="combos">' + combos.slice(0, 15).map(function (c) { return comboLi(c); }).join("") +
-        (combos.length > 15 ? "<li>… " + (combos.length - 15) + L(" más") + "</li>" : "") + "</ul>" : '<p class="hint">' + L("No encontré combos en tu lista.") + "</p>";
-      var near = (cb.near || []).filter(function (c) { return c.miss && c.miss.length === 1; }).slice(0, 8);
+      var loops = combos.filter(function (c) { return c.kind === "loop"; });
+      report.combosN = winFam.length; report.valueN = valFam.length; report.loopN = loops.length;
+      var ch = "";
+      ch += '<p class="csub win">' + L("Ganan la partida · ") + winFam.length + "</p>" + (winFam.length ? '<ul class="combos">' + winFam.map(famLi).join("") + "</ul>" : '<p class="hint">' + L("Ninguno.") + "</p>");
+      if (valFam.length) ch += '<p class="csub">' + L("Generan valor (maná, cartas o fichas infinitas) · ") + valFam.length + '</p><p class="hint">' + L("No ganan solos: necesitan una carta que convierta ese valor en daño o robo. Solo suman al poder si Commander Spellbook los marca como fuertes.") + '</p><ul class="combos">' + valFam.map(famLi).join("") + "</ul>";
+      if (loops.length) ch += '<details class="grp"><summary><b>' + L("Bucles sin premio (no cuentan)") + "</b><span>" + loops.length + "</span></summary><p>" +
+        loops.map(function (c) { return esc2(c.cards.join(" + ")) + " → " + esc2(trRes(c.makes[0] || "")); }).join("<br>") + '</p><p class="hint">' + L("Se repiten sin fin pero no ganan ni dan ventaja por sí solos.") + "</p></details>";
+      if (!combos.length) ch = '<p class="hint">' + L("No encontré combos en tu lista.") + "</p>";
+      report.combos = ch;
+      var near = (cb.near || []).filter(function (c) { return c.miss && c.miss.length === 1 && comboKind(c) !== "loop"; })
+        .sort(function (x, y) { return (comboKind(y) === "win") - (comboKind(x) === "win"); }).slice(0, 8);
       report.near = near.length ? '<ul class="combos">' + near.map(function (c) { return comboLi(c, true); }).join("") + "</ul>" : "";
     } else report.combos = '<p class="hint">' + (!cb ? L("Buscando combos en Commander Spellbook…") : L("No pude revisar combos (Commander Spellbook no respondió).")) + "</p>";
 
@@ -781,6 +844,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     fastAny.forEach(function (x) { pushUp(x.name); });
     tutorList.forEach(function (x) { pushUp(x.name); });
     counting.forEach(function (c) { c.cards.forEach(pushUp); });
+    winFam.forEach(function (f) { f[0].cards.forEach(pushUp); });
     salty.slice(0, 3).forEach(function (x) { pushUp(x.name); });
     var downs = cards.filter(function (x) { return x.cmc >= 6 && (x.tags || []).indexOf("finisher") < 0; }).sort(function (a, b) { return b.cmc - a.cmc; });
     report.up = up; report.down = names(downs, 8);

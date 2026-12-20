@@ -867,3 +867,8 @@ details.grp > p, details.grp > .row2 { margin: 0 12px 8px; font-size: 13px; }
 @media (min-width: 720px) { .sum-top { grid-template-columns: 1.1fr 1.4fr 1fr 1fr; } .sum-tiles { grid-template-columns: repeat(8, 1fr); } }
 @media (max-width: 560px) { .mb-facts, .mb-two, .pw-two { grid-template-columns: 1fr; } .pw-head { grid-template-columns: 1fr; } .sum-tiles { grid-template-columns: repeat(4, 1fr); } }
 html.exporting .sum-top > div, html.exporting .mb-grade, html.exporting .pw-num, html.exporting .pw-br { background: #0c1628 !important; }
+#power .csub { margin: 12px 0 4px; font-size: 13px; font-weight: 700; color: #e6eef8; }
+#power .csub.win { color: #59d6a0; }
+#power .cres { display: block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #8fe3ff; margin-bottom: 4px; }
+#power .cvar { margin: 4px 0; }
+#power .cvar .mk { margin-top: 0; }

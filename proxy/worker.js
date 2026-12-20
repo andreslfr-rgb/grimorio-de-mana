@@ -275,7 +275,7 @@ async function spellbook(request, ctx) {
   const slim = v => {
     const cards = (v.uses || []).map(u => u.card && u.card.name).filter(Boolean);
     return { cards, extra: (v.requires || []).length, tag: v.bracketTag || "",
-      makes: (v.produces || []).map(p => p.feature && p.feature.name).filter(Boolean).slice(0, 3),
+      makes: (v.produces || []).map(p => p.feature && p.feature.name).filter(Boolean).slice(0, 8),
       steps: String(v.description || "").slice(0, 900),
       miss: cards.filter(n => !have[n.toLowerCase()] && !have[n.split(" // ")[0].toLowerCase()]) };
   };
