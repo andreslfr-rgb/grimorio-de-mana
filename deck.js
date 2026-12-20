@@ -271,6 +271,73 @@
     return (/Legendary/.test(t) && /Creature/.test(t)) || /can be your commander/i.test(txt);
   }
 
+
+  // ------------------------------------------------------------ roles and themes
+  // Short tags read from the Oracle text, used by the advisor to work out
+  // what the deck is trying to do and how hungry for mana it is.
+  var TAG_RULES = [
+    // mana sinks and big mana
+    ["xspell",   function (c, t, ty) { return /\{X\}/.test(c.mana_cost || "") || (c.card_faces || []).some(function (f) { return /\{X\}/.test(f.mana_cost || ""); }); }],
+    ["sink",     function (c, t, ty) { return !/\bLand\b/.test(ty) && hasSink(t); }],
+    ["equip",    function (c, t) { return /\bEquip(?: [^{]*)? \{/.test(t); }],
+    // incidental and explosive ramp
+    ["treasure", function (c, t) { return /creates? [^.]*Treasure/i.test(t); }],
+    ["reducer",  function (c, t) { return /(?:spells?|abilities) [^.]*cost[s]? \{\d\} less|costs? \{\d\} less to (?:cast|activate)/i.test(t); }],
+    ["doubler",  function (c, t) { return /tap (?:a|an) [^.]*for mana, (?:add|it produces)|adds? (?:one )?(?:additional|an additional) [^.]*mana|produces? (?:twice|three times) as much/i.test(t); }],
+    ["ritual",   function (c, t, ty) { return /\b(Instant|Sorcery)\b/.test(ty) && /\bAdd \{/.test(t); }],
+    ["extraland",function (c, t) { return /play an additional land|play (?:two|any number of) additional lands|put a land card from your hand onto the battlefield/i.test(t); }],
+    ["landfall", function (c, t) { return /Landfall|whenever (?:a|one or more) lands? (?:you control )?enters?(?: the battlefield)?(?: under your control)?/i.test(t); }],
+    // interaction
+    ["wipe",     function (c, t) { return /(?:destroy|exile) all (?:other )?(?:nonland )?(?:creatures|permanents|artifacts|enchantments|nonland permanents)|all creatures get -\d|deals? \d+ damage to each creature|each player sacrifices (?:all|a|two|three)|return all (?:other )?nonland permanents/i.test(t); }],
+    ["removal",  function (c, t) { return /(?:destroy|exile) (?:up to (?:one|two) )?target|deals? (?:\d+|X) damage to (?:any target|target (?:creature|planeswalker))|return target (?:nonland )?(?:creature|permanent|artifact|enchantment)[^.]* to its owner's hand|target (?:player|opponent) sacrifices|gets? -\d+\/-\d+ until/i.test(t); }],
+    ["counter",  function (c, t) { return /counter target (?:spell|noncreature|creature|activated|instant)/i.test(t); }],
+    ["protect",  function (c, t) { return /(?:gain|have|has) (?:hexproof|indestructible|shroud|protection)[^.]*(?:creatures you control|your commander|until end of turn)|creatures you control (?:gain|have) (?:hexproof|indestructible)/i.test(t); }],
+    ["tutor",    function (c, t) { return /search your library for (?:a|an|up to one|two) (?!basic|land|[a-z ]*land card|Forest|Island|Swamp|Mountain|Plains)/i.test(t); }],
+    // win conditions
+    ["finisher", function (c, t) { return /you win the game|each opponent loses (?:\d+|X|half)|creatures you control get \+(?:\d|X)\/\+(?:\d|X) and gain trample|creatures you control get \+X\/\+X|extra combat|deals? damage equal to [^.]* to each opponent|infect|loses? the game/i.test(t); }],
+    // themes
+    ["tokens",   function (c, t) { return /creates? [^.]*(?:creature )?tokens?/i.test(t) && !/creates? (?:a|one|an|X|two|three)? ?(?:tapped )?(?:Treasure|Clue|Food|Blood|Map|Gold)/i.test(t.replace(/\n/g, " ")) || /(?:tokens? you control|for each (?:creature )?token)/i.test(t); }],
+    ["counters", function (c, t) { return /\+1\/\+1 counters?|proliferate/i.test(t); }],
+    ["spells",   function (c, t, ty) { return /instant (?:or|and) sorcery|noncreature spell|whenever you cast (?:an? )?(?:instant|sorcery)|magecraft|copy target (?:instant|sorcery)/i.test(t); }],
+    ["artifacts",function (c, t, ty) { return /\bartifacts? (?:you control|spell)|whenever (?:an? )?artifact|for each artifact|affinity for artifacts|improvise/i.test(t); }],
+    ["enchant",  function (c, t) { return /enchantment spell|whenever (?:an? )?(?:another )?enchantment|constellation|for each enchantment|enchantments you control/i.test(t); }],
+    ["voltron",  function (c, t, ty) { return /\b(Equipment|Aura)\b/.test(ty) && /(?:equipped|enchanted) creature (?:gets|has)/i.test(t) || /equipped creature|attach|for each (?:Aura|Equipment)/i.test(t) && !/\b(Equipment|Aura)\b/.test(ty); }],
+    ["sacrifice",function (c, t) { return /sacrifice (?:a|an|another|one or more) (?:creature|permanent|artifact|token)|whenever (?:a|another|one or more)[^.]*creatures?[^.]*(?:you control )?dies?/i.test(t); }],
+    ["graveyard",function (c, t) { return /from your graveyard|mill|cards? in your graveyard|return target [^.]*card from (?:your|a) graveyard|reanimate|flashback|escape|unearth/i.test(t); }],
+    ["lifegain", function (c, t) { return /whenever you gain life|lifelink|gain \d+ life|you gain life equal/i.test(t); }],
+    ["blink",    function (c, t) { return /exile (?:another )?target [^.]*(?:you control|creature)[^.]*,? then return|return (?:it|that card|those cards|the exiled card) to the battlefield/i.test(t); }],
+    ["dice",     function (c, t) { return /\broll(?:s|ed)? (?:a|one|two|three|that many|X|an additional)? ?(?:six|four|eight|ten|twelve|twenty)?-?(?:sided )?(?:die|dice|d\d+)|whenever you roll/i.test(t); }],
+    ["draw",     function (c, t) { return /\bdraws? (?:a|one|two|three|X|that many|cards?)/i.test(t); }]
+  ];
+  // An activated ability that costs mana (not a plain mana ability).
+  function hasSink(t) {
+    var lines = t.split("\n");
+    for (var i = 0; i < lines.length; i++) {
+      var L = lines[i].replace(/^[^:]*?—\s*/, "");
+      var m = /^([^:"]{0,80}?):\s*(.*)$/.exec(L);
+      if (!m) continue;
+      var cost = m[1], eff = m[2];
+      if (!/\{(?:\d+|X|[WUBRGC]|[WUBRG]\/[WUBRGP])\}/.test(cost)) continue;
+      if (/^Add \{|^Add (?:one|two|three) mana/i.test(eff)) continue;
+      if (/^(?:Equip|Cycling|Ninjutsu|Unearth|Flashback|Embalm|Eternalize)/i.test(cost)) continue;
+      return true;
+    }
+    return false;
+  }
+  function tagCard(c) {
+    var ty = faces(c).map(function (f) { return f.type_line || ""; }).join(" // ") || c.type_line || "";
+    var t = noReminder(oracle(c));
+    var out = [];
+    TAG_RULES.forEach(function (r) { try { if (r[1](c, t, ty)) out.push(r[0]); } catch (e) { /* skip */ } });
+    return out;
+  }
+  function subtypes(c) {
+    var ty = frontType(c);
+    if (!/\bCreature\b/.test(ty) && !/\bKindred|Tribal\b/.test(ty)) return [];
+    var parts = ty.split(/\s+—\s+/);
+    return parts.length > 1 ? parts[1].split(/\s+/) : [];
+  }
+
   function cardEntry(c, qty) {
     var auto = classify(c);
     var img = c.image_uris || (c.card_faces && c.card_faces[0].image_uris) || {};
@@ -280,7 +347,9 @@
       legendary: isCommanderCandidate(c),
       produced: c.produced_mana || [],
       anyColor: /any color|mana of any type|any one color|in your commander's color identity/i.test(oracle(c)),
-      img: img.normal || img.small || "", art: img.art_crop || "", artist: c.artist || ""
+      img: img.normal || img.small || "", art: img.art_crop || "", artist: c.artist || "",
+      tags: tagCard(c), sub: subtypes(c), gc: !!c.game_changer,
+      text: isCommanderCandidate(c) ? noReminder(oracle(c)).slice(0, 900) : undefined
     };
   }
 
@@ -356,7 +425,7 @@
   }
 
   var api = { parseList: parseList, lookup: lookup, classify: classify, buildModel: buildModel,
-              summarize: summarize, fetchMoxfield: fetchMoxfield,
+              summarize: summarize, fetchMoxfield: fetchMoxfield, tagCard: tagCard, cardEntry: cardEntry,
               moxfieldId: moxfieldId, deckColors: deckColors, KINDS: KINDS, LAND_KINDS: LAND_KINDS,
               RAMP_KINDS: RAMP_KINDS, DRAW_KINDS: DRAW_KINDS, _cache: cache };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

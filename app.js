@@ -2,7 +2,7 @@
  * the charts and the oracle's tips. */
 (function () {
   "use strict";
-  var D = window.DeckTools, S = window.CommanderSim;
+  var D = window.DeckTools, S = window.CommanderSim, A = window.Advisor;
   var $ = function (id) { return document.getElementById(id); };
   var STORE = "grimorio.decks.v1";
   var TURNS_SHOWN = 10;
@@ -182,6 +182,7 @@
     renderHero(); renderComposition(); setupSliders(); renderCards();
     $("tColors").checked = !!deck.colors; $("tPrecise").checked = !!deck.precise;
     show("deck");
+    ensureTags(deck);
     simulate();
   }
 
@@ -341,7 +342,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=4");
+    var w = new Worker("worker.js?v=5");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -609,7 +610,8 @@
     function add(level, ic, title, text) { tips.push({ level: level, ic: ic, title: title, text: text }); }
     var avg = num(s.avg, 2);
 
-    // --- lands, judged with this deck's own curve
+    var an = advice();
+    // --- lands, judged with this deck's own curve and how hungry it is
     if (state.sweep && state.sweep.rows.length) {
       var br = bestRange(state.sweep.rows);
       var cur = state.sweep.rows.find(function (r) { return r.lands === adj.lands; });
@@ -621,7 +623,10 @@
       else if (adj.lands > br.hi) add("warn", "land", "Te sobran tierras",
         "Para tu curva (coste promedio " + avg + ") el punto óptimo está " + range + ". Cambia <b>" + (adj.lands - br.hi) + "</b> " + plural(adj.lands - br.hi, "tierra", "tierras") + " por hechizos: con " + br.best + " ganas un <b>" + num(gain, 1) + "%</b> de presión en mesa.");
       else add("good", "land", "Cantidad de tierras justa",
-        "Con " + adj.lands + " tierras estás en el rango óptimo para tu curva (" + range + "). Una o dos tierras más o menos casi no cambian el resultado.");
+        "Con " + adj.lands + " tierras estás en el rango óptimo para tu curva (" + range + "). Una o dos tierras más o menos casi no cambian el resultado." +
+        (an && (an.level === "high" || an.level === "max") && adj.lands < br.hi ? " Como tu mazo gasta mucho maná después de bajar sus cartas, te conviene el extremo alto: <b>" + br.hi + "</b>." : ""));
+      if (an && (an.level === "high" || an.level === "max") && adj.lands < br.lo)
+        tips[tips.length - 1].text += " Además tu mazo tiene necesidad de maná <b>" + an.levelName.toLowerCase() + "</b>: el gráfico no cuenta el maná que gastas en habilidades, así que apunta a " + br.hi + ".";
     }
 
     // --- mana on curve
@@ -641,9 +646,12 @@
     if (s.avg >= 3.6 && adj.lands < 37 && adj.ramp < 12) add("info", "spell", "Curva alta, pocas fuentes",
       "Con un coste promedio de <b>" + avg + "</b>, 37 o más tierras o 12 o más piezas de ramp suelen rendir mejor. Mira el gráfico de tierras para tu caso exacto.");
 
-    // --- ramp
-    if (adj.ramp < 8) add("warn", "ramp", "Poco ramp", "Tienes " + adj.ramp + " cartas de ramp. La mayoría de los mazos de Commander juega entre 8 y 12. Sube el control de Ramp para ver cuánto adelanta a tu comandante.");
-    if (adj.cmd >= 5 && adj.ramp < 10) add("info", "crown", "Comandante caro", "Tu comandante cuesta " + adj.cmd + " y baja en promedio el turno <b>" + num(a.cmdr_turn, 1) + "</b>. Con un comandante de " + adj.cmd + " o más, 10 o más piezas de ramp suelen valer la pena.");
+    // --- ramp, judged against what the deck's plan needs
+    if (an) smartTips(an, adj, a, add);
+    else {
+      if (adj.ramp < 8) add("warn", "ramp", "Poco ramp", "Tienes " + adj.ramp + " cartas de ramp. La mayoría de los mazos de Commander juega entre 10 y 12. Sube el control de Ramp para ver cuánto adelanta a tu comandante.");
+      if (adj.cmd >= 5 && adj.ramp < 10) add("info", "crown", "Comandante caro", "Tu comandante cuesta " + adj.cmd + " y baja en promedio el turno <b>" + num(a.cmdr_turn, 1) + "</b>. Con un comandante de " + adj.cmd + " o más, 10 o más piezas de ramp suelen valer la pena.");
+    }
 
     // --- card draw and wheels
     var wheels = (R.opts.drawMix && R.opts.drawMix.wheel) || 0;
@@ -653,7 +661,7 @@
         "Tienes <b>" + wheels + "</b> " + plural(wheels, "wheel", "wheels") + ". El oráculo lanza en promedio <b>" + num(a.wheels, 2) + "</b> por partida, y tu mano vacía al final del turno 8 baja de " + pct(nw.empty_t8) + " a <b>" + pct(a.empty_t8) + "</b>. Comparado con jugarlos como hechizos normales, tu presión en mesa " + (dp >= 0 ? "sube" : "baja") + " un <b>" + num(Math.abs(dp), 1) + "%</b>." +
         (a.wheels < 0.3 ? " Se lanzan poco porque tu mano rara vez se vacía: rinden más en mazos que juegan rápido sus cartas." : ""));
     }
-    if (adj.draw < 6) add("warn", "draw", "Poco robo de cartas", "Tienes " + adj.draw + " fuentes de robo y te quedas con la mano vacía al final del turno 8 el <b>" + pct(a.empty_t8) + "</b> de las veces. Lo habitual son 8 a 12." + (wheels ? "" : " Un wheel (Wheel of Fortune, Windfall) también recarga la mano de golpe."));
+    if (adj.draw < 8) add("warn", "draw", "Poco robo de cartas", "Tienes " + adj.draw + " fuentes de robo y te quedas con la mano vacía al final del turno 8 el <b>" + pct(a.empty_t8) + "</b> de las veces. Lo recomendado son 10 a 12 cartas que roben más de una." + (wheels ? "" : " Un wheel (Wheel of Fortune, Windfall) también recarga la mano de golpe."));
     else if (a.empty_t8 > 0.3) add("warn", "hand", "Te quedas sin cartas", "Al final del turno 8 tienes la mano vacía el <b>" + pct(a.empty_t8) + "</b> de las veces. Más robo" + (wheels ? ", otro wheel" : ", un wheel") + " o una curva más baja ayudan.");
 
     // --- tapped lands, colors, mulligans
@@ -678,11 +686,186 @@
     }
     var order = { bad: 0, warn: 1, info: 2, good: 3 };
     tips.sort(function (x, y) { return order[x.level] - order[y.level]; });
+    renderReading(an);
+    renderDeckAdvice(an);
     $("tips").innerHTML = tips.map(function (t, i) {
       var L = LEVEL[t.level];
       return '<li style="--tone:' + L.tone + ";--d:" + i + '"><span class="tic">' + icon(t.ic) + '</span><div><span class="tt">' + t.title +
         '<span class="tag">' + L.tag + "</span></span><p>" + t.text + "</p></div></li>";
     }).join("");
+  }
+
+
+  // ================================================================ deck reading (advisor)
+  function advice() {
+    if (!A || !state.cur || state.cur.generic) return null;
+    var m = state.cur.model;
+    if (!m.cards.length || !m.cards.every(function (x) { return x.tags; })) return null;
+    return A.analyze(m, base(), D);
+  }
+  function landRec(an) {
+    if (!state.sweep || !state.sweep.rows.length) return null;
+    var br = bestRange(state.sweep.rows);
+    var r = !an ? br.best : an.level === "high" || an.level === "max" ? br.hi : br.best;
+    // The build guide rarely goes under 35 lands: missed land drops lose games.
+    return Math.max(35, Math.min(42, r));
+  }
+  function rampRec(an) { return Math.max(0, an.ramp.target - Math.round(an.ramp.hiddenN * 0.5)); }
+  var THEME_RAMP = {
+    landfall: "Para landfall, el mejor ramp pone tierras en juego o te deja jugar tierras extra: cada una dispara tus efectos.",
+    spells: "En un mazo de hechizos rinden los reductores de coste y el ramp barato que también es instantáneo o conjuro.",
+    artifacts: "Las rocas de maná también cuentan como artefactos para tu tema.",
+    enchant: "Las auras de tierra (Wild Growth, Utopia Sprawl) dan maná y cuentan como encantamientos.",
+    voltron: "Busca ramp de coste 1 y 2 para bajar a tu comandante en el turno 3 y tener maná para equiparlo.",
+    tokens: "Los tesoros son fichas: dan maná y alimentan tu plan.",
+    dice: "Los tesoros dan maná y además suman dados extra a tu comandante.",
+    sacrifice: "El ramp que se sacrifica (Sakura-Tribe Elder, tesoros) también alimenta tus efectos de sacrificio.",
+    blink: "Las criaturas que buscan tierras al entrar (Wood Elves, Solemn Simulacrum) se repiten con cada parpadeo.",
+    bigmana: "Tu mazo quiere mucho maná: combina ramp barato al inicio con piezas que dupliquen maná para cerrar.",
+    tribal: "Los reductores tribales (Herald's Horn, Urza's Incubator) bajan el coste de todo tu mazo."
+  };
+  function smartTips(an, adj, a, add) {
+    var hiddenEff = Math.round(an.ramp.hiddenN * 0.5);
+    var eff = adj.ramp + hiddenEff, T = an.ramp.target;
+    var planBit = an.themes.length ? "Tu plan (" + an.themeNames.join(" + ") + ")" : "Tu mazo";
+    var hid = an.ramp.hidden.length ? " Además cuento <b>" + an.ramp.hiddenN + "</b> " + plural(an.ramp.hiddenN, "carta", "cartas") + " que también dan maná (" + an.ramp.hidden.slice(0, 3).join(", ") + (an.ramp.hiddenN > 3 ? "…" : "") + "), que valen como media pieza cada una." : "";
+    var base = planBit + ", con coste promedio <b>" + num(base0().avg, 2) + "</b> y necesidad de maná <b>" + an.levelName.toLowerCase() + "</b>, pide unas <b>" + T + "</b> piezas de ramp. Tienes <b>" + adj.ramp + "</b>." + hid;
+    if (eff < T - 2) add("bad", "ramp", "Te falta ramp para tu plan", base + " Sube el control de Ramp a " + rampRec(an) + " o prueba la recomendación de arriba.");
+    else if (eff < T) add("warn", "ramp", "Ramp algo justo", base + " Una o dos piezas más te acercan a lo ideal.");
+    else if (eff > T + 3 && an.level === "low") add("info", "ramp", "Ramp de sobra", base + " Tu mazo es barato y casi no gasta maná extra: podrías cambiar " + (eff - T - 1) + " piezas de ramp por robo o interacción.");
+    else add("good", "ramp", "Ramp a la medida de tu plan", base);
+    if (adj.cmd >= 5 && eff < T) add("info", "crown", "Comandante caro", "Tu comandante cuesta " + adj.cmd + " y baja en promedio el turno <b>" + num(a.cmdr_turn, 1) + "</b>. Cada pieza de ramp de coste 1 o 2 lo adelanta.");
+    if (an.keyMana.length && (an.level === "high" || an.level === "max"))
+      add("info", "flame", "Cartas que piden maná",
+        "Estas cartas rinden más mientras más maná tengas: <b>" + an.keyMana.map(esc).join(", ") + "</b>. " +
+        (an.cmdSink ? "Tu comandante gasta maná cada turno, así que el maná sobrante nunca se pierde. " : "") +
+        "Por eso conviene ir al extremo alto de tierras y ramp.");
+  }
+  function base0() { return base(); }
+  function renderReading(an) {
+    var box = $("reading");
+    if (!box) return;
+    if (!an) {
+      var needs = state.cur && !state.cur.generic && state.cur.model.cards.length;
+      box.innerHTML = needs ? '<p class="hint">Estoy leyendo las cartas de tu mazo para el análisis completo…</p>' : "";
+      return;
+    }
+    var adj = state.cur.adj, lr = landRec(an), rr = rampRec(an);
+    var chips = (an.themes.length ? an.themeNames : ["Midrange"]).map(function (n) { return '<span class="chip">' + esc(n) + "</span>"; }).join("");
+    var tone = { low: "#59d6a0", mid: "#6fd8ff", high: "#f2b84b", max: "#ff6b7a" }[an.level];
+    function cell(label, now, rec, ok) {
+      return '<div class="tgt' + (ok ? " ok" : "") + '"><span class="tl">' + label + '</span><b>' + now + '</b><span class="tr">ideal ' + rec + "</span></div>";
+    }
+    var lands = adj.lands, effR = adj.ramp + Math.round(an.ramp.hiddenN * 0.5);
+    var html =
+      '<div class="rd-head"><span class="rd-k">Lectura del mazo</span><div class="chips">' + chips + "</div></div>" +
+      '<p class="rd-plan">Tu mazo busca <b>' + esc(an.plan) + "</b>.</p>" +
+      '<div class="meter" style="--tone:' + tone + ";--v:" + an.hunger + '%"><div class="mt"><span>Necesidad de maná</span><b>' + an.levelName + '</b></div><div class="bar"><i></i></div>' +
+      (an.why.length ? '<p class="why">' + an.why.map(esc).join(" · ") + "</p>" : "") + "</div>" +
+      '<div class="tgts">' +
+        cell("Tierras", lands, lr == null ? "…" : lr, lr != null && Math.abs(lands - lr) <= 1) +
+        cell("Ramp", adj.ramp + (an.ramp.hiddenN ? '<small>+' + an.ramp.hiddenN + "</small>" : ""), an.ramp.target, effR >= an.ramp.target - 1) +
+        cell("Robo", adj.draw, "10-12", adj.draw >= 10) +
+        cell("Interacción", an.interaction, "~10", an.interaction >= 8) +
+      "</div>" +
+      (lr != null && (lr !== adj.lands || rr > adj.ramp) ? '<button class="btn ghost" id="applyRec">' + icon("sparkle") + "Probar " + lr + " tierras y " + Math.max(rr, adj.ramp) + " de ramp</button>" : "") +
+      (an.sugg.length ? '<div class="sugg"><span class="rd-k">Ramp que encaja con tu mazo</span>' +
+        (an.themes[0] && THEME_RAMP[an.themes[0]] ? '<p class="hint">' + THEME_RAMP[an.themes[0]] + "</p>" : "") +
+        '<ul>' + an.sugg.map(function (g) {
+          return '<li><a href="https://scryfall.com/search?q=' + encodeURIComponent('!"' + g.name + '"') + '" target="_blank" rel="noopener"><b>' + esc(g.name) + '</b><span>MV ' + g.mv + " · " + esc(g.kind) + (g.fit.length ? " · encaja con " + esc(g.fit.join(" y ")) : "") + "</span></a></li>";
+        }).join("") + "</ul></div>" : "");
+    box.innerHTML = html;
+    var ap = $("applyRec");
+    if (ap) ap.addEventListener("click", function () {
+      state.cur.adj.lands = lr;
+      state.cur.adj.ramp = Math.max(rr, state.cur.adj.ramp);
+      setupSliders(); simulate(); saveSoon();
+      var t = $("secAdjust"); if (t) t.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" });
+    });
+  }
+  // Decks saved before the advisor existed have no tags: read the cards again.
+  function ensureTags(deck) {
+    if (deck.generic || !A) return;
+    var m = deck.model, all = m.cards.concat(m.commanderCards || []);
+    if (all.every(function (x) { return x.tags; })) return;
+    D.lookup(all.map(function (x) { return x.name; })).then(function (r) {
+      all.forEach(function (x) {
+        var c = r.cards[x.name]; if (!c) return;
+        var e = D.cardEntry(c, x.qty);
+        x.tags = e.tags; x.sub = e.sub; if (e.text) x.text = e.text;
+      });
+      saveSoon();
+      if (state.cur === deck && state.results) renderTips();
+    }, function () { /* offline: keep the basic tips */ });
+  }
+
+
+  // ================================================================ deck advice (EDHREC + build guide)
+  var EDH_TTL = 7 * 24 * 3600 * 1000, edhMem = {}, edhBusy = {};
+  function edhKey(m) { return (m.commanderCards || []).map(function (c) { return c.name; }).join("|"); }
+  function edhLoad(key) {
+    if (edhMem[key]) return edhMem[key];
+    try {
+      var o = JSON.parse(localStorage.getItem("grimorio.edh." + key));
+      if (o && Date.now() - o.at < EDH_TTL) return (edhMem[key] = o);
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function edhGet(m, done) {
+    var key = edhKey(m);
+    if (!key || edhBusy[key]) return;
+    edhBusy[key] = true;
+    A.fetchEdhrec(m.commanderCards.map(function (c) { return c.name; })).then(function (edh) {
+      var names = Object.keys(edh.cards).map(function (k) { return edh.cards[k].name; });
+      return D.lookup(names).then(function (r) {
+        var pool = {};
+        names.forEach(function (n) {
+          var c = r.cards[n]; if (!c) return;
+          var e = D.cardEntry(c, 1);
+          pool[n.toLowerCase()] = { name: e.name, kind: e.kind, tags: e.tags, sub: e.sub, cmc: e.cmc, gc: e.gc, img: e.img };
+        });
+        var o = { at: Date.now(), edh: edh, pool: pool };
+        edhMem[key] = o;
+        try { localStorage.setItem("grimorio.edh." + key, JSON.stringify(o)); } catch (e) { /* full */ }
+        edhBusy[key] = false; done();
+      });
+    }).catch(function () { edhMem[key] = { at: Date.now(), edh: null, pool: {}, failed: true }; edhBusy[key] = false; done(); });
+  }
+  function cardLink(name, img, note) {
+    return '<button class="cchip" data-img="' + esc(img || "") + '" data-name="' + esc(name) + '"><b>' + esc(name) + "</b>" + (note ? "<span>" + esc(note) + "</span>" : "") + "</button>";
+  }
+  function renderDeckAdvice(an) {
+    var ul = $("deckTips"), sec = $("secDeck");
+    if (!ul) return;
+    if (!an) { sec.classList.toggle("hidden", !!(state.cur && state.cur.generic)); ul.innerHTML = state.cur && state.cur.generic ? "" : '<li class="loading"><p>Leyendo tu mazo…</p></li>'; return; }
+    sec.classList.remove("hidden");
+    var m = state.cur.model, key = edhKey(m), got = edhLoad(key);
+    if (!got) {
+      ul.innerHTML = '<li class="loading"><p>Comparando tu mazo con los de EDHREC…</p></li>';
+      edhGet(m, function () { if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
+      return;
+    }
+    var tips = A.deckAdvice(m, an, got.edh, got.pool);
+    var img = {};
+    m.cards.forEach(function (x) { img[x.name] = x.img; });
+    var html = got.failed ? '<li style="--tone:#a9b8cc;--d:0"><span class="tic">' + icon("info") + '</span><div><span class="tt">Sin datos de EDHREC</span><p>No pude consultar EDHREC (¿sin conexión?). Te muestro solo lo que sale de tu lista.</p></div></li>' : "";
+    html += tips.map(function (t, i) {
+      var L = LEVEL[t.level];
+      var extra = "";
+      if (t.swaps) extra = '<div class="swaps">' + t.swaps.map(function (w) {
+        return '<div class="swap">' + cardLink(w.out, img[w.out], w.outNote) + '<span class="arrow" aria-label="cambiar por">' + icon("cycle") + "</span>" + cardLink(w.inn, w.img, w.inNote + (w.role ? " · " + w.role : "")) + "</div>";
+      }).join("") + "</div>";
+      if (t.cards && t.cards.length) extra += '<div class="cchips">' + t.cards.map(function (c) { return cardLink(c.name, c.img, c.note); }).join("") + "</div>";
+      return '<li style="--tone:' + L.tone + ";--d:" + i + '"><span class="tic">' + icon(t.ic) + '</span><div><span class="tt">' + esc(t.title) +
+        '<span class="tag">' + L.tag + "</span></span><p>" + t.text + "</p>" + extra + "</div></li>";
+    }).join("");
+    ul.innerHTML = html;
+    ul.querySelectorAll(".cchip").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (b.dataset.img) peek(b.dataset.img);
+        else window.open("https://scryfall.com/search?q=" + encodeURIComponent('!"' + b.dataset.name + '"'), "_blank", "noopener");
+      });
+    });
   }
 
   // ================================================================ library
