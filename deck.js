@@ -62,10 +62,15 @@
       var qty = 1, rest = line;
       if (m) { qty = parseInt(m[1], 10); rest = m[2]; }
       var isCmdr = section === "commander" || /\*CMDR\*|\[commander[^\]]*\]/i.test(rest);
+      // "(SLD) 2223": set and collector number, used when the name is a
+      // Secret Lair or Universes Beyond alias that Scryfall can't match.
+      var pr = rest.match(/\(([A-Za-z0-9]{2,6})\)\s+([A-Za-z0-9][A-Za-z0-9\-★]*)/);
       var name = cleanName(rest.replace(/\*CMDR\*/i, ""));
       if (!name) { errors.push(raw); return; }
       if (section === "skip") return;
-      entries.push({ name: name, qty: qty, commander: isCmdr });
+      var e = { name: name, qty: qty, commander: isCmdr };
+      if (pr) { e.set = pr[1].toLowerCase(); e.num = pr[2]; }
+      entries.push(e);
     });
     // Merge duplicates (basic lands listed twice, etc.).
     var byName = {}, merged = [];
@@ -116,7 +121,7 @@
 
   function frontName(n) { return n.split(/\s*\/\/?\s*/)[0].trim(); }
 
-  function lookup(names, fetchFn, onProgress) {
+  function lookup(names, fetchFn, onProgress, hints) {
     fetchFn = fetchFn || fetch;
     var want = [], seen = {};
     names.forEach(function (n) {
@@ -151,7 +156,25 @@
       p = p.then(function () { return one(ch); })
            .then(function () { return new Promise(function (r) { setTimeout(r, 110); }); });
     });
+    // Names Scryfall didn't know: try their printing (set + number) instead.
     return p.then(function () {
+      var retry = (hints || []).filter(function (h) {
+        return h.set && h.num && !cache[h.name.toLowerCase()] && !cache[frontName(h.name).toLowerCase()];
+      }).slice(0, 75);
+      if (!retry.length) return;
+      return fetchFn("https://api.scryfall.com/cards/collection", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ identifiers: retry.map(function (h) { return { set: h.set, collector_number: h.num }; }) })
+      }).then(function (r) { return r.ok ? r.json() : { data: [] }; }).then(function (d) {
+        (d.data || []).forEach(function (c) {
+          cache[c.name.toLowerCase()] = c;
+          retry.forEach(function (h) {
+            if (h.set === c.set && String(h.num) === String(c.collector_number)) cache[h.name.toLowerCase()] = c;
+          });
+        });
+      }).catch(function () { /* keep the names as not found */ });
+    }).then(function () {
       var out = {};
       names.forEach(function (n) {
         var c = cache[n.toLowerCase()] || cache[frontName(n).toLowerCase()];
@@ -288,10 +311,10 @@
     ["extraland",function (c, t) { return /play an additional land|play (?:two|any number of) additional lands|put a land card from your hand onto the battlefield/i.test(t); }],
     ["landfall", function (c, t) { return /Landfall|whenever (?:a|one or more) lands? (?:you control )?enters?(?: the battlefield)?(?: under your control)?/i.test(t); }],
     // interaction
-    ["wipe",     function (c, t) { return /(?:destroy|exile) all (?:other )?(?:nonland )?(?:creatures|permanents|artifacts|enchantments|nonland permanents)|all creatures get -\d|deals? \d+ damage to each creature|each player sacrifices (?:all|a|two|three)|return all (?:other )?nonland permanents/i.test(t); }],
+    ["wipe",     function (c, t) { return /\bOverload \{/.test(t) && /target (?:nonland )?(?:creature|permanent)/i.test(t) || /(?:destroy|exile) all (?:other )?(?:nonland )?(?:creatures|permanents|artifacts|enchantments|nonland permanents)(?! you control)|(?:return|exile) (?:all|each) nonland permanents? (?:you don't control|your opponents control)|all creatures get -\d|deals? \d+ damage to each creature|each player sacrifices (?:all|a|two|three)|return all (?:other )?nonland permanents/i.test(t); }],
     ["removal",  function (c, t) { return /(?:destroy|exile) (?:up to (?:one|two) )?target|deals? (?:\d+|X) damage to (?:any target|target (?:creature|planeswalker))|return target (?:nonland )?(?:creature|permanent|artifact|enchantment)[^.]* to its owner's hand|target (?:player|opponent) sacrifices|gets? -\d+\/-\d+ until/i.test(t); }],
     ["counter",  function (c, t) { return /counter target (?:spell|noncreature|creature|activated|instant)/i.test(t); }],
-    ["protect",  function (c, t) { return /(?:gain|have|has) (?:hexproof|indestructible|shroud|protection)[^.]*(?:creatures you control|your commander|until end of turn)|creatures you control (?:gain|have) (?:hexproof|indestructible)/i.test(t); }],
+    ["protect",  function (c, t) { return /(?:gain|have|has|gets? [^.]*and has) (?:hexproof|indestructible|shroud|protection)[^.]*(?:creatures you control|your commander|until end of turn)|creatures you control (?:gain|have) (?:hexproof|indestructible)|(?:equipped|enchanted) creature (?:has|gets [^.]*and has|gains) [^.]*(?:hexproof|shroud|indestructible|protection from)|target (?:creature|permanent) you control (?:gains?|has) (?:hexproof|indestructible|shroud|protection)/i.test(t); }],
     ["tutor",    function (c, t) { return /search your library for (?:a|an|up to one|two) (?!basic|land|[a-z ]*land card|Forest|Island|Swamp|Mountain|Plains)/i.test(t); }],
     // win conditions
     ["finisher", function (c, t) { return /you win the game|each opponent loses (?:\d+|X|half)|creatures you control get \+(?:\d|X)\/\+(?:\d|X) and gain trample|creatures you control get \+X\/\+X|extra combat|deals? damage equal to [^.]* to each opponent|infect|loses? the game/i.test(t); }],
@@ -307,6 +330,10 @@
     ["lifegain", function (c, t) { return /whenever you gain life|lifelink|gain \d+ life|you gain life equal/i.test(t); }],
     ["blink",    function (c, t) { return /exile (?:another )?target [^.]*(?:you control|creature)[^.]*,? then return|return (?:it|that card|those cards|the exiled card) to the battlefield/i.test(t); }],
     ["dice",     function (c, t) { return /\broll(?:s|ed)? (?:a|one|two|three|that many|X|an additional)? ?(?:six|four|eight|ten|twelve|twenty)?-?(?:sided )?(?:die|dice|d\d+)|whenever you roll/i.test(t); }],
+    ["copy",     function (c, t) { return /\bcopy of (?:target|a|an|that|another|it|each|enchanted|equipped|any)|tokens? that(?:'s| are) (?:a )?cop(?:y|ies)|becomes? a copy|create (?:a|X) cop(?:y|ies)|enter as a copy/i.test(t); }],
+    ["evasion",  function (c, t) { return /can't be blocked|unblockable|islandwalk|landwalk|has shadow|can't block (?:it|this)/i.test(t); }],
+    ["haste",    function (c, t) { return /\bhaste\b|as though (?:it|they) had haste/i.test(t); }],
+    ["actcheap", function (c, t) { return /activated abilities [^.]*cost \{\d\} less|untap (?:target|all|each) (?:creature|permanent)s?/i.test(t); }],
     ["draw",     function (c, t) { return /\bdraws? (?:a|one|two|three|X|that many|cards?)/i.test(t); }]
   ];
   // An activated ability that costs mana (not a plain mana ability).
@@ -324,6 +351,8 @@
     }
     return false;
   }
+  var TAG_VERSION = 4;
+  function power(c) { var p = parseInt(faces(c)[0].power || c.power, 10); return isNaN(p) ? null : p; }
   function tagCard(c) {
     var ty = faces(c).map(function (f) { return f.type_line || ""; }).join(" // ") || c.type_line || "";
     var t = noReminder(oracle(c));
@@ -348,7 +377,8 @@
       produced: c.produced_mana || [],
       anyColor: /any color|mana of any type|any one color|in your commander's color identity/i.test(oracle(c)),
       img: img.normal || img.small || "", art: img.art_crop || "", artist: c.artist || "",
-      tags: tagCard(c), sub: subtypes(c), gc: !!c.game_changer,
+      tags: tagCard(c), sub: subtypes(c), gc: !!c.game_changer, tv: TAG_VERSION,
+      legend: /\bLegendary\b/.test(frontType(c)), pow: power(c), rank: c.edhrec_rank || null,
       text: isCommanderCandidate(c) ? noReminder(oracle(c)).slice(0, 900) : undefined
     };
   }
@@ -425,7 +455,7 @@
   }
 
   var api = { parseList: parseList, lookup: lookup, classify: classify, buildModel: buildModel,
-              summarize: summarize, fetchMoxfield: fetchMoxfield, tagCard: tagCard, cardEntry: cardEntry,
+              summarize: summarize, fetchMoxfield: fetchMoxfield, tagCard: tagCard, cardEntry: cardEntry, TAG_VERSION: TAG_VERSION,
               moxfieldId: moxfieldId, deckColors: deckColors, KINDS: KINDS, LAND_KINDS: LAND_KINDS,
               RAMP_KINDS: RAMP_KINDS, DRAW_KINDS: DRAW_KINDS, _cache: cache };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

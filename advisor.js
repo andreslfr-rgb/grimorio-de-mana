@@ -21,14 +21,16 @@
     dice:      { name: "Dados", plan: "tirar dados para generar fichas y valor", hunger: 1 },
     bigmana:   { name: "Maná grande", plan: "llegar a mucho maná para hechizos X y amenazas caras", hunger: 2 },
     wheels:    { name: "Robo y wheels", plan: "vaciar la mano rápido y recargarla con robo masivo", hunger: 0 },
-    tribal:    { name: "Tribal", plan: "", hunger: 0 }
+    tribal:    { name: "Tribal", plan: "", hunger: 0 },
+    gotall:    { name: "Ir a lo grande", plan: "", hunger: 1 }
   };
 
   // Ramp the advisor can suggest. c = colors needed, k = kind, f = themes it fits.
   // No Game Changers, so suggestions keep a deck in Bracket 3 or below.
   var POOL = [
-    { n: "Sol Ring", c: "", mv: 1, k: "rock", f: ["artifacts", "voltron", "bigmana", "dice"] },
-    { n: "Arcane Signet", c: "", mv: 2, k: "rock", f: ["artifacts", "voltron"] },
+    { n: "Sol Ring", c: "", mv: 1, k: "rock", f: ["artifacts", "voltron", "bigmana", "dice", "gotall"] },
+    { n: "Arcane Signet", c: "", mv: 2, k: "rock", f: ["artifacts", "voltron", "gotall"] },
+    { n: "Talisman of Dominance", c: "UB", mv: 2, k: "rock", f: ["gotall"] },
     { n: "Fellwar Stone", c: "", mv: 2, k: "rock", f: ["artifacts"] },
     { n: "Mind Stone", c: "", mv: 2, k: "rock", f: ["artifacts", "spells"] },
     { n: "Thought Vessel", c: "", mv: 2, k: "rock", f: ["artifacts", "wheels"] },
@@ -145,6 +147,56 @@
       return t === "tribal" ? "jugar muchas criaturas de tipo " + tribe + " que se potencian entre sí" : THEMES[t].plan;
     }).join(", y ") : "jugar cartas de valor y adaptarte a la mesa (midrange)";
 
+    // ---------------------------------------------------- the commander's engine and the deck's real target
+    // Some commanders exist to put one specific kind of card into play
+    // (Jalira finds a nonlegendary creature, Kaalia drops one from hand).
+    // When the deck plays only a handful of those cards, the whole list is
+    // built around them: that is the plan, not "tokens" or "spells".
+    var creatures = nonland.filter(function (x) { return /\bCreature\b/.test(x.type || ""); });
+    var engine = null, m1;
+    if ((m1 = /reveal cards from the top of your library until you reveal an? (nonlegendary )?(creature|artifact|permanent) card[^.]*\.\s*put (?:that card|it) onto the battlefield/i.exec(cmdText)))
+      engine = { id: "reveal", nonleg: !!m1[1], what: m1[2] };
+    else if ((m1 = /search your library for an? (nonlegendary )?creature card[^.]*put (?:it|that card) onto the battlefield/i.exec(cmdText)))
+      engine = { id: "search", nonleg: !!m1[1], what: "creature" };
+    else if ((m1 = /put an? (nonlegendary )?creature card from your hand onto the battlefield/i.exec(cmdText)))
+      engine = { id: "hand", nonleg: !!m1[1], what: "creature", big: true };
+    var payload = [];
+    if (engine) {
+      payload = creatures.filter(function (x) { return (!engine.nonleg || !x.legend) && (!engine.big || x.cmc >= 6); });
+      engine.sac = /sacrifice another creature|sacrifice a creature/i.test(cmdText);
+      engine.cmd = cmd ? cmd.name : "tu comandante";
+    }
+    function isThreat(x) { return (x.pow != null && x.pow >= 7) || has(x, "finisher") || x.cmc >= 8; }
+    var threats = creatures.filter(isThreat).sort(function (a, b) { return (b.pow || 0) - (a.pow || 0); });
+    var sup = {
+      copy: count("copy"), evasion: count("evasion"), haste: count("haste"),
+      protect: nonland.reduce(function (a, x) { return a + (has(x, "protect") || has(x, "counter") ? q(x) : 0); }, 0),
+      fodder: nonland.reduce(function (a, x) { return a + (has(x, "tokens") ? q(x) : 0); }, 0) +
+              model.cards.reduce(function (a, x) { return a + (LANDS.indexOf(x.kind) >= 0 && has(x, "tokens") ? q(x) : 0); }, 0)
+    };
+    var helpers = sup.copy + sup.evasion + sup.haste;
+    var goTall = (engine && payload.length >= 1 && payload.length <= 4 && payload.some(isThreat)) ||
+                 (!engine && threats.length >= 1 && threats.length <= 3 && creatures.length <= 12 && helpers >= 6);
+    var plan2 = null;
+    if (goTall) {
+      var main = (engine ? payload.filter(isThreat) : threats).sort(function (a, b) { return (b.pow || 0) - (a.pow || 0); });
+      var star = main[0];
+      plan2 = { engine: engine, payload: payload.map(function (x) { return x.name; }), threats: main.map(function (x) { return x.name; }),
+                star: star.name, sup: sup, others: payload.filter(function (x) { return !isThreat(x); }).map(function (x) { return x.name; }) };
+      themes = ["gotall"];
+      themeNames = ["Ir a lo grande: " + star.name];
+      var how = [];
+      if (sup.copy) how.push("copiarla");
+      if (sup.haste) how.push("darle prisa");
+      if (sup.evasion) how.push("hacerla imbloqueable");
+      if (sup.protect >= 4) how.push("protegerla");
+      planText = (engine
+        ? "usar a " + engine.cmd + " para poner en juego a " + star.name + (payload.length === 1 ? " (la única carta que puede encontrar)" : " (es una de las " + payload.length + " cartas que puede encontrar)")
+        : "poner en juego una amenaza enorme, " + star.name) +
+        (how.length ? ", y después " + how.join(", ").replace(/, ([^,]*)$/, " y $1") : "") + " para ganar en pocos golpes" +
+        (engine && engine.sac && sup.fodder ? ". Tus " + sup.fodder + " cartas que crean fichas sirven como criaturas para sacrificar" : "");
+    }
+
     // ---------------------------------------------------- mana hunger
     var sinks = withTag("sink"), xspells = withTag("xspell"), equips = withTag("equip");
     var cmdSink = ct.indexOf("sink") >= 0 || ct.indexOf("xspell") >= 0;
@@ -240,7 +292,8 @@
       sugg: sugg,
       interaction: interaction, removal: removal, counter: counter, wipe: wipe, protect: protect,
       finishers: names(finishers, 4), finisherN: finishers.length, wheels: wheels,
-      combatPlan: themes.some(function (t) { return ["tokens", "voltron", "counters", "tribal", "landfall"].indexOf(t) >= 0; })
+      plan2: plan2,
+      combatPlan: themes.some(function (t) { return ["tokens", "voltron", "counters", "tribal", "landfall", "gotall"].indexOf(t) >= 0; })
     };
   }
 
@@ -278,9 +331,9 @@
       var j = (d.container || {}).json_dict || {};
       var total = (j.card && j.card.num_decks) || 0;
       var out = { decks: total, themes: [], cards: {} };
-      (Array.isArray(d.tag_counts) ? d.tag_counts : []).slice(0, 5).forEach(function (t) { out.themes.push({ name: t.value, count: t.count }); });
+      (Array.isArray(d.tag_counts) ? d.tag_counts : []).slice(0, 6).forEach(function (t) { out.themes.push({ name: t.value, slug: t.slug, count: t.count }); });
       (j.cardlists || []).forEach(function (l) {
-        if (/^(newcards|topcards|highliftcards|lands|basics?)$/.test(l.tag || "")) return;
+        if (/^(newcards|lands|basics?)$/.test(l.tag || "")) return;
         (l.cardviews || []).forEach(function (c) {
           var k = c.name.toLowerCase();
           if (out.cards[k]) return;
@@ -301,6 +354,7 @@
     if (t.indexOf("wipe") >= 0) return "wipe";
     if (t.indexOf("removal") >= 0 || t.indexOf("counter") >= 0) return "interaction";
     if (DRAW.indexOf(x.kind) >= 0) return "draw";
+    if (themes.indexOf("gotall") >= 0 && (t.indexOf("copy") >= 0 || t.indexOf("evasion") >= 0 || t.indexOf("haste") >= 0)) return "engine";
     if (t.indexOf("protect") >= 0) return "protect";
     for (var i = 0; i < themes.length; i++) if (t.indexOf(themes[i]) >= 0) return "engine";
     if (themes.indexOf("tribal") >= 0) return "engine";
@@ -326,16 +380,21 @@
     // EDHREC rating of each card in the deck
     function rate(x) {
       var e = edh && (edh.cards[x.name.toLowerCase()] || edh.cards[x.name.split(" // ")[0].toLowerCase()]);
-      var themed = (x.tags || []).some(function (t) { return themes.indexOf(t) >= 0; });
+      var themed = (x.tags || []).some(function (t) { return themes.indexOf(t) >= 0 || (themes[0] === "gotall" && /^(copy|evasion|haste|protect|counter|tokens|tutor|actcheap)$/.test(t)); }) ||
+                   (an.plan2 && an.plan2.payload.indexOf(x.name) >= 0);
       return { x: x, e: e, incl: e ? e.incl : 0, syn: e ? e.syn : 0, themed: themed, role: role(x, themes),
                score: (e ? e.incl + Math.max(0, e.syn) : 0) + (themed ? 0.12 : 0) };
     }
     var rated = cards.map(rate);
 
     // candidates EDHREC likes that the deck does not play
-    var cands = [];
-    if (edh) Object.keys(edh.cards).forEach(function (k) {
-      var e = edh.cards[k];
+    var match = matchTheme(model, edh), mt = match && match[0].decks >= 40 ? match[0].page : null;
+    var cands = [], keys = {};
+    if (edh) Object.keys(edh.cards).forEach(function (k) { keys[k] = 1; });
+    if (mt) Object.keys(mt.cards).forEach(function (k) { keys[k] = 1; });
+    if (edh) Object.keys(keys).forEach(function (k) {
+      var b = edh.cards[k], t = mt && mt.cards[k];
+      var e = !b ? t : !t ? b : { name: b.name, incl: Math.max(b.incl, t.incl), syn: Math.max(b.syn, t.syn) };
       if (inDeck[k] || inDeck[k.split(" // ")[0]]) return;
       var c = pool[k];
       if (!c || LANDS.indexOf(c.kind) >= 0) return;
@@ -353,14 +412,50 @@
     // ---- reading: how the community plays this commander
     if (edh && edh.themes.length) add("info", "eye", "Cómo se juega " + cmd[0],
       "En " + edh.decks.toLocaleString("es-CL") + " mazos de EDHREC, los temas más comunes con tu comandante son <b>" + edh.themes.slice(0, 3).map(function (t) { return t.name; }).join(", ") + "</b>. " +
-      "Leí tu lista como <b>" + (an.themeNames.length ? an.themeNames.join(" + ") : "midrange") + "</b>.");
+      "Leí tu lista como <b>" + (an.themeNames.length ? an.themeNames.join(" + ") : "midrange") + "</b>." +
+      (match ? " Comparando cartas, tu lista se parece más a los mazos <b>«" + match[0].name + "»</b> (" + match[0].decks + " mazos)" +
+        (match[0].hits.length ? ", por cartas como " + match[0].hits.slice(0, 3).join(", ") : "") + (mt ? ". Uso esos mazos como referencia para las sugerencias." : ".") : ""));
+
+    // ---- the plan built around the commander's engine (go tall)
+    var P = an.plan2;
+    if (P) {
+      var S = P.sup;
+      add("good", "crown", "Plan: ir a lo grande con " + P.star,
+        "Tu mazo no gana a lo ancho: " + an.plan + ". Lo que tienes para eso: <b>" + S.copy + "</b> copias, <b>" + S.evasion + "</b> de evasión, <b>" + S.haste + "</b> de prisa, <b>" + S.protect + "</b> de protección o contrahechizos" +
+        (P.engine && P.engine.sac ? " y <b>" + S.fodder + "</b> generadores de criaturas para sacrificar" : "") + ".");
+      if (P.engine && P.others.length) add("warn", "alert", "Criaturas que estorban a " + P.engine.cmd.split(",")[0],
+        P.engine.cmd.split(",")[0] + " puede revelar estas criaturas en vez de " + P.star + ": <b>" + P.others.join(", ") + "</b>. Cada una baja la probabilidad de encontrar tu amenaza. Considera cambiarlas por versiones legendarias o no criaturas.");
+      if (P.engine && P.payload.length === 1) add("info", "lock", "Plan de respaldo",
+        "Tu comandante solo puede encontrar a <b>" + P.star + "</b>. Si te la exilian o la roban, el motor se apaga. Una o dos amenazas de respaldo que tu comandante pueda revelar (o formas de recuperarla) hacen el plan más resistente.");
+      var NEED = [
+        ["copy", 3, "Copias", "Copiar tu amenaza duplica el daño y te deja un respaldo si la eliminan."],
+        ["haste", 2, "Prisa", "Con prisa atacas el mismo turno en que la pones en juego, antes de que respondan."],
+        ["evasion", 3, "Evasión", "Una amenaza enorme que no se puede bloquear gana en uno o dos golpes."],
+        ["protect", 6, "Protección", "Tu plan depende de una sola carta: protegerla (o contrarrestar la respuesta) es clave."]
+      ];
+      if (P.engine && P.engine.sac) NEED.push(["fodder", 6, "Criaturas para sacrificar", P.engine.cmd.split(",")[0] + " pide sacrificar otra criatura: los generadores de fichas te dan material todos los turnos."]);
+      NEED.forEach(function (n) {
+        if (S[n[0]] >= n[1]) return;
+        var tag = n[0] === "fodder" ? "tokens" : n[0];
+        var list = best(null, 3, function (o) { return (o.c.tags || []).indexOf(tag) >= 0 || (n[0] === "protect" && (o.c.tags || []).indexOf("counter") >= 0); });
+        add("warn", n[0] === "protect" ? "lock" : n[0] === "haste" ? "flame" : n[0] === "evasion" ? "eye" : n[0] === "copy" ? "cycle" : "spell",
+          n[2] + " para " + P.star, "Tienes <b>" + S[n[0]] + "</b>; para este plan conviene tener " + n[1] + " o más. " + n[3], list.map(chip));
+      });
+    }
 
     // ---- swaps: weakest cards for the deck vs. proven cards with the same job
     var solid = edh && edh.decks >= 300;
     if (edh && !solid) add("info", "eye", "Pocos datos de tu comandante",
       "EDHREC tiene solo " + edh.decks + " mazos con tu comandante, así que sus recomendaciones son menos confiables. No te sugiero cambios carta por carta; las cartas de abajo son ideas para revisar.");
     if (solid) {
-      var weak = rated.filter(function (r) { return r.role !== "ramp" && r.score < 0.12 && !r.x.gc; })
+      // Never suggest cutting: ramp (the mana section handles it), Game
+      // Changers, pieces of the plan, finishers, or cards that are staples
+      // across all of Commander (top 400 on EDHREC) even if this
+      // commander's page doesn't list them.
+      var weak = rated.filter(function (r) {
+        return r.role !== "ramp" && r.score < 0.08 && !r.themed && !r.x.gc && !(r.x.rank && r.x.rank <= 400) &&
+               (r.x.tags || []).indexOf("finisher") < 0;
+      })
                       .sort(function (a, b) { return a.score - b.score || b.x.cmc - a.x.cmc; });
       var swaps = [];
       weak.forEach(function (w) {
@@ -377,7 +472,8 @@
     }
 
     // ---- engine: enough pieces of the main theme
-    if (themes.length) {
+    if (P) { /* engine already covered above */ }
+    else if (themes.length) {
       var th = themes[0], name = an.themeNames[0];
       var pieces = cards.filter(function (x) {
         var t = x.tags || [];
@@ -410,7 +506,7 @@
 
     // ---- protection when the commander is the plan
     var protN = cards.filter(function (x) { return (x.tags || []).indexOf("protect") >= 0 || /Boots|Greaves|Shroud|Hexproof|Heroic Intervention|Teferi's Protection/i.test(x.name); }).length;
-    if ((themes.indexOf("voltron") >= 0 || an.cmdSink) && protN < 4) add("warn", "lock", "Protege a tu comandante",
+    if (!P && (themes.indexOf("voltron") >= 0 || an.cmdSink) && protN < 4) add("warn", "lock", "Protege a tu comandante",
       "Tu plan pasa por tu comandante y solo tienes <b>" + protN + "</b> " + (protN === 1 ? "carta" : "cartas") + " para protegerlo. Lo habitual en estos mazos son 4 a 6 (botas, escudos, contrahechizos o hechizos que den indestructible).", best("protect", 3).map(chip));
 
     // ---- ways to win
@@ -430,12 +526,54 @@
       (tutors > 5 ? " Más de 5 tutores hace el mazo muy repetitivo para una mesa casual." : "") + " (Los combos y la destrucción masiva de tierras también suben el nivel; eso no lo reviso.)");
 
     var order = { bad: 0, warn: 1, info: 2, good: 3 };
-    var first = tips.filter(function (t) { return t.title.indexOf("Cómo se juega") === 0; });
+    var first = tips.filter(function (t) { return t.title.indexOf("Cómo se juega") === 0 || t.title.indexOf("Plan: ") === 0; });
     var rest = tips.filter(function (t) { return first.indexOf(t) < 0; }).sort(function (x, y) { return order[x.level] - order[y.level]; });
     return first.concat(rest);
   }
 
+  /* One EDHREC theme page for the commander (e.g. .../jalira-master-polymorphist/polymorph.json):
+   * {slug, name, decks, cards:{lowername:{name,incl,syn}}} */
+  function fetchTheme(names, theme, fetchFn) {
+    var f = fetchFn || (typeof fetch !== "undefined" ? fetch.bind(root) : null);
+    var url = edhUrl(names).replace(/\.json$/, "/" + theme.slug + ".json");
+    return f(url, { headers: { Accept: "application/json" } }).then(function (r) {
+      if (!r.ok) throw new Error("EDHREC " + r.status); return r.json();
+    }).then(function (d) {
+      var j = (d.container || {}).json_dict || {};
+      var out = { slug: theme.slug, name: theme.name, decks: (j.card && j.card.num_decks) || theme.count || 0, cards: {} };
+      (j.cardlists || []).forEach(function (l) {
+        if (/^(newcards|lands|basics?)$/.test(l.tag || "")) return;
+        (l.cardviews || []).forEach(function (c) {
+          var k = c.name.toLowerCase();
+          if (!out.cards[k]) out.cards[k] = { name: c.name, incl: c.potential_decks ? c.num_decks / c.potential_decks : 0, syn: c.synergy || 0 };
+        });
+      });
+      return out;
+    });
+  }
+  /* Which of the commander's EDHREC themes the list looks like most: cards
+   * the deck plays that are much more common in that theme than overall. */
+  function matchTheme(model, edh) {
+    if (!edh || !edh.pages || !edh.pages.length) return null;
+    var names = model.cards.filter(function (x) { return LANDS.indexOf(x.kind) < 0; }).map(function (x) { return x.name.toLowerCase(); });
+    var res = edh.pages.map(function (pg) {
+      var sc = 0, hits = [];
+      names.forEach(function (k) {
+        var t = pg.cards[k]; if (!t) return;
+        var b = edh.cards[k] ? edh.cards[k].incl : 0;
+        var d = t.incl - b;
+        if (d > 0) { sc += d; if (d > 0.15) hits.push({ name: t.name, d: d }); }
+      });
+      hits.sort(function (a, b) { return b.d - a.d; });
+      sc *= Math.min(1, (pg.decks || 0) / 60);
+      return { slug: pg.slug, name: pg.name, decks: pg.decks, score: sc, hits: hits.slice(0, 4).map(function (h) { return h.name; }), page: pg };
+    }).sort(function (a, b) { return b.score - a.score; });
+    return res[0] && res[0].score >= 0.5 ? res : null;
+  }
+
   A.fetchEdhrec = fetchEdhrec;
+  A.fetchTheme = fetchTheme;
+  A.matchTheme = matchTheme;
   A.deckAdvice = deckAdvice;
   A.edhUrl = edhUrl;
 })(typeof self !== "undefined" ? self : this);

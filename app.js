@@ -111,7 +111,7 @@
     setStatus("Consultando a Scryfall por " + parsed.entries.length + " cartas…");
     return D.lookup(parsed.entries.map(function (e) { return e.name; }), null, function (done, all) {
       setStatus("Consultando a Scryfall… " + done + " de " + all);
-    }).then(function (r) {
+    }, parsed.entries).then(function (r) {
       var model = D.buildModel(parsed, r.cards, name);
       model.notFound = r.notFound;
       if (!model.cards.length) throw new Error("Scryfall no reconoció las cartas. Revisa el formato de la lista.");
@@ -342,7 +342,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=5");
+    var w = new Worker("worker.js?v=6");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -700,7 +700,7 @@
   function advice() {
     if (!A || !state.cur || state.cur.generic) return null;
     var m = state.cur.model;
-    if (!m.cards.length || !m.cards.every(function (x) { return x.tags; })) return null;
+    if (!m.cards.length || !m.cards.every(function (x) { return x.tv === D.TAG_VERSION; })) return null;
     return A.analyze(m, base(), D);
   }
   function landRec(an) {
@@ -708,7 +708,8 @@
     var br = bestRange(state.sweep.rows);
     var r = !an ? br.best : an.level === "high" || an.level === "max" ? br.hi : br.best;
     // The build guide rarely goes under 35 lands: missed land drops lose games.
-    return Math.max(35, Math.min(42, r));
+    var floor = !an ? 35 : { low: 35, mid: 36, high: 37, max: 38 }[an.level];
+    return Math.max(floor, Math.min(42, r));
   }
   function rampRec(an) { return Math.max(0, an.ramp.target - Math.round(an.ramp.hiddenN * 0.5)); }
   var THEME_RAMP = {
@@ -722,6 +723,7 @@
     sacrifice: "El ramp que se sacrifica (Sakura-Tribe Elder, tesoros) también alimenta tus efectos de sacrificio.",
     blink: "Las criaturas que buscan tierras al entrar (Wood Elves, Solemn Simulacrum) se repiten con cada parpadeo.",
     bigmana: "Tu mazo quiere mucho maná: combina ramp barato al inicio con piezas que dupliquen maná para cerrar.",
+    gotall: "Ramp barato para activar tu motor en el turno 3 o 4 y guardar maná para proteger tu amenaza.",
     tribal: "Los reductores tribales (Herald's Horn, Urza's Incubator) bajan el coste de todo tu mazo."
   };
   function smartTips(an, adj, a, add) {
@@ -787,12 +789,13 @@
   function ensureTags(deck) {
     if (deck.generic || !A) return;
     var m = deck.model, all = m.cards.concat(m.commanderCards || []);
-    if (all.every(function (x) { return x.tags; })) return;
+    if (all.every(function (x) { return x.tv === D.TAG_VERSION; })) return;
     D.lookup(all.map(function (x) { return x.name; })).then(function (r) {
       all.forEach(function (x) {
         var c = r.cards[x.name]; if (!c) return;
         var e = D.cardEntry(c, x.qty);
-        x.tags = e.tags; x.sub = e.sub; if (e.text) x.text = e.text;
+        ["tags", "sub", "gc", "tv", "legend", "pow", "rank"].forEach(function (k) { x[k] = e[k]; });
+        if (e.text) x.text = e.text;
       });
       saveSoon();
       if (state.cur === deck && state.results) renderTips();
@@ -806,7 +809,7 @@
   function edhLoad(key) {
     if (edhMem[key]) return edhMem[key];
     try {
-      var o = JSON.parse(localStorage.getItem("grimorio.edh." + key));
+      var o = JSON.parse(localStorage.getItem("grimorio.edh3." + key));
       if (o && Date.now() - o.at < EDH_TTL) return (edhMem[key] = o);
     } catch (e) { /* ignore */ }
     return null;
@@ -815,18 +818,29 @@
     var key = edhKey(m);
     if (!key || edhBusy[key]) return;
     edhBusy[key] = true;
-    A.fetchEdhrec(m.commanderCards.map(function (c) { return c.name; })).then(function (edh) {
-      var names = Object.keys(edh.cards).map(function (k) { return edh.cards[k].name; });
+    var cn = m.commanderCards.map(function (c) { return c.name; });
+    A.fetchEdhrec(cn).then(function (edh) {
+      // Also read the commander's theme pages (e.g. Polymorph, Tokens) to
+      // see which kind of deck this list looks like.
+      edh.pages = [];
+      return edh.themes.slice(0, 4).reduce(function (p, t) {
+        return p.then(function () { return A.fetchTheme(cn, t).then(function (pg) { edh.pages.push(pg); }, function () { /* skip */ }); });
+      }, Promise.resolve()).then(function () { return edh; });
+    }).then(function (edh) {
+      var set = {};
+      Object.keys(edh.cards).forEach(function (k) { set[edh.cards[k].name] = 1; });
+      edh.pages.forEach(function (pg) { Object.keys(pg.cards).forEach(function (k) { set[pg.cards[k].name] = 1; }); });
+      var names = Object.keys(set);
       return D.lookup(names).then(function (r) {
         var pool = {};
         names.forEach(function (n) {
           var c = r.cards[n]; if (!c) return;
           var e = D.cardEntry(c, 1);
-          pool[n.toLowerCase()] = { name: e.name, kind: e.kind, tags: e.tags, sub: e.sub, cmc: e.cmc, gc: e.gc, img: e.img };
+          pool[n.toLowerCase()] = { name: e.name, kind: e.kind, tags: e.tags, sub: e.sub, cmc: e.cmc, gc: e.gc, img: e.img, legend: e.legend, pow: e.pow };
         });
         var o = { at: Date.now(), edh: edh, pool: pool };
         edhMem[key] = o;
-        try { localStorage.setItem("grimorio.edh." + key, JSON.stringify(o)); } catch (e) { /* full */ }
+        try { localStorage.setItem("grimorio.edh3." + key, JSON.stringify(o)); } catch (e) { /* full */ }
         edhBusy[key] = false; done();
       });
     }).catch(function () { edhMem[key] = { at: Date.now(), edh: null, pool: {}, failed: true }; edhBusy[key] = false; done(); });
