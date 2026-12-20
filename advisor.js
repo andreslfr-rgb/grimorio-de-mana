@@ -1,3 +1,4 @@
+var L = (typeof self !== "undefined" && self.L) || (function () { var f = function (s) { return s; }; f.dec = ","; f.lang = "es"; return f; })();
 /* Grimorio de Maná: deck advisor. Reads the role and theme tags that
  * deck.js puts on each card and works out what the deck is trying to do,
  * how much mana that plan needs, and which ramp fits it. Numbers follow the
@@ -7,22 +8,22 @@
   "use strict";
 
   var THEMES = {
-    tokens:    { name: "Fichas", plan: "llenar la mesa de fichas y ganar a lo ancho", hunger: 0 },
-    counters:  { name: "Contadores +1/+1", plan: "hacer crecer tus criaturas con contadores", hunger: 0 },
-    spells:    { name: "Hechizos", plan: "encadenar instantáneos y conjuros baratos", hunger: -1 },
-    artifacts: { name: "Artefactos", plan: "acumular artefactos y sacarles valor", hunger: 0 },
-    enchant:   { name: "Encantamientos", plan: "jugar encantamientos y robar con ellos", hunger: 0 },
-    voltron:   { name: "Voltron", plan: "equipar y encantar a una criatura (casi siempre tu comandante) hasta ganar por daño de comandante", hunger: 1 },
-    sacrifice: { name: "Aristócratas", plan: "sacrificar criaturas para drenar y sacar valor", hunger: 0 },
-    graveyard: { name: "Cementerio", plan: "llenar el cementerio y reutilizar lo que muere", hunger: 0 },
-    lifegain:  { name: "Ganar vida", plan: "ganar vida y convertirla en ventaja", hunger: 0 },
-    blink:     { name: "Parpadeo", plan: "sacar y devolver criaturas para repetir sus efectos al entrar", hunger: 0 },
-    landfall:  { name: "Landfall", plan: "jugar muchas tierras por turno y disparar efectos de landfall", hunger: 1 },
-    dice:      { name: "Dados", plan: "tirar dados para generar fichas y valor", hunger: 1 },
-    bigmana:   { name: "Maná grande", plan: "llegar a mucho maná para hechizos X y amenazas caras", hunger: 2 },
-    wheels:    { name: "Robo y wheels", plan: "vaciar la mano rápido y recargarla con robo masivo", hunger: 0 },
+    tokens:    { name: L("Fichas"), plan: L("llenar la mesa de fichas y ganar a lo ancho"), hunger: 0 },
+    counters:  { name: L("Contadores +1/+1"), plan: L("hacer crecer tus criaturas con contadores"), hunger: 0 },
+    spells:    { name: L("Hechizos"), plan: L("encadenar instantáneos y conjuros baratos"), hunger: -1 },
+    artifacts: { name: L("Artefactos"), plan: L("acumular artefactos y sacarles valor"), hunger: 0 },
+    enchant:   { name: L("Encantamientos"), plan: L("jugar encantamientos y robar con ellos"), hunger: 0 },
+    voltron:   { name: "Voltron", plan: L("equipar y encantar a una criatura (casi siempre tu comandante) hasta ganar por daño de comandante"), hunger: 1 },
+    sacrifice: { name: L("Aristócratas"), plan: L("sacrificar criaturas para drenar y sacar valor"), hunger: 0 },
+    graveyard: { name: L("Cementerio"), plan: L("llenar el cementerio y reutilizar lo que muere"), hunger: 0 },
+    lifegain:  { name: L("Ganar vida"), plan: L("ganar vida y convertirla en ventaja"), hunger: 0 },
+    blink:     { name: L("Parpadeo"), plan: L("sacar y devolver criaturas para repetir sus efectos al entrar"), hunger: 0 },
+    landfall:  { name: "Landfall", plan: L("jugar muchas tierras por turno y disparar efectos de landfall"), hunger: 1 },
+    dice:      { name: L("Dados"), plan: L("tirar dados para generar fichas y valor"), hunger: 1 },
+    bigmana:   { name: L("Maná grande"), plan: L("llegar a mucho maná para hechizos X y amenazas caras"), hunger: 2 },
+    wheels:    { name: L("Robo y wheels"), plan: L("vaciar la mano rápido y recargarla con robo masivo"), hunger: 0 },
     tribal:    { name: "Tribal", plan: "", hunger: 0 },
-    gotall:    { name: "Ir a lo grande", plan: "", hunger: 1 }
+    gotall:    { name: L("Ir a lo grande"), plan: "", hunger: 1 }
   };
 
   // Ramp the advisor can suggest. c = colors needed, k = kind, f = themes it fits.
@@ -88,8 +89,8 @@
     UR: ["Izzet Signet", "Talisman of Creativity"], BG: ["Golgari Signet", "Talisman of Resilience"],
     WR: ["Boros Signet", "Talisman of Conviction"], UG: ["Simic Signet", "Talisman of Curiosity"]
   };
-  var KIND_ES = { rock: "roca", dork: "criatura de maná", growth: "busca tierra", cultivate: "busca 2 tierras", aura: "aura de tierra",
-                  extraland: "tierra extra por turno", treasure: "tesoros", reducer: "reduce costes", ritual: "ritual", doubler: "duplica maná" };
+  var KIND_ES = { rock: L("roca"), dork: L("criatura de maná"), growth: L("busca tierra"), cultivate: L("busca 2 tierras"), aura: L("aura de tierra"),
+                  extraland: L("tierra extra por turno"), treasure: L("tesoros"), reducer: L("reduce costes"), ritual: "ritual", doubler: L("duplica maná") };
 
   var LANDS = ["land", "tapland", "fetch"], RAMP = ["sol", "dork", "rock", "growth", "cultivate"];
   function has(x, t) { return (x.tags || []).indexOf(t) >= 0; }
@@ -144,8 +145,8 @@
     if (ranked[1] && score[ranked[1]] >= 14 && score[ranked[1]] >= score[ranked[0]] * 0.45) themes.push(ranked[1]);
     var themeNames = themes.map(function (t) { return t === "tribal" ? "Tribal " + tribe : THEMES[t].name; });
     var planText = themes.length ? themes.map(function (t) {
-      return t === "tribal" ? "jugar muchas criaturas de tipo " + tribe + " que se potencian entre sí" : THEMES[t].plan;
-    }).join(", y ") : "jugar cartas de valor y adaptarte a la mesa (midrange)";
+      return t === "tribal" ? L("jugar muchas criaturas de tipo ") + tribe + L(" que se potencian entre sí") : THEMES[t].plan;
+    }).join(L(", y ")) : L("jugar cartas de valor y adaptarte a la mesa (midrange)");
 
     // ---------------------------------------------------- the commander's engine and the deck's real target
     // Some commanders exist to put one specific kind of card into play
@@ -164,7 +165,7 @@
     if (engine) {
       payload = creatures.filter(function (x) { return (!engine.nonleg || !x.legend) && (!engine.big || x.cmc >= 6); });
       engine.sac = /sacrifice another creature|sacrifice a creature/i.test(cmdText);
-      engine.cmd = cmd ? cmd.name : "tu comandante";
+      engine.cmd = cmd ? cmd.name : L("tu comandante");
     }
     function isThreat(x) { return (x.pow != null && x.pow >= 7) || has(x, "finisher") || x.cmc >= 8; }
     var threats = creatures.filter(isThreat).sort(function (a, b) { return (b.pow || 0) - (a.pow || 0); });
@@ -184,17 +185,17 @@
       plan2 = { engine: engine, payload: payload.map(function (x) { return x.name; }), threats: main.map(function (x) { return x.name; }),
                 star: star.name, sup: sup, others: payload.filter(function (x) { return !isThreat(x); }).map(function (x) { return x.name; }) };
       themes = ["gotall"];
-      themeNames = ["Ir a lo grande: " + star.name];
+      themeNames = [L("Ir a lo grande: ") + star.name];
       var how = [];
-      if (sup.copy) how.push("copiarla");
-      if (sup.haste) how.push("darle prisa");
-      if (sup.evasion) how.push("hacerla imbloqueable");
-      if (sup.protect >= 4) how.push("protegerla");
+      if (sup.copy) how.push(L("copiarla"));
+      if (sup.haste) how.push(L("darle prisa"));
+      if (sup.evasion) how.push(L("hacerla imbloqueable"));
+      if (sup.protect >= 4) how.push(L("protegerla"));
       planText = (engine
-        ? "usar a " + engine.cmd + " para poner en juego a " + star.name + (payload.length === 1 ? " (la única carta que puede encontrar)" : " (es una de las " + payload.length + " cartas que puede encontrar)")
-        : "poner en juego una amenaza enorme, " + star.name) +
-        (how.length ? ", y después " + how.join(", ").replace(/, ([^,]*)$/, " y $1") : "") + " para ganar en pocos golpes" +
-        (engine && engine.sac && sup.fodder ? ". Tus " + sup.fodder + " cartas que crean fichas sirven como criaturas para sacrificar" : "");
+        ? L("usar a ") + engine.cmd + L(" para poner en juego a ") + star.name + (payload.length === 1 ? L(" (la única carta que puede encontrar)") : L(" (es una de las ") + payload.length + L(" cartas que puede encontrar)"))
+        : L("poner en juego una amenaza enorme, ") + star.name) +
+        (how.length ? L(", y después ") + how.join(", ").replace(/, ([^,]*)$/, L(" y $1")) : "") + L(" para ganar en pocos golpes") +
+        (engine && engine.sac && sup.fodder ? L(". Tus ") + sup.fodder + L(" cartas que crean fichas sirven como criaturas para sacrificar") : "");
     }
 
     // ---------------------------------------------------- mana hunger
@@ -204,21 +205,21 @@
     var avg = s.avg || 0;
     var h = 0, why = [];
     h += Math.max(0, (avg - 2.4) * 22);
-    if (avg >= 3.4) why.push("coste promedio alto (" + avg.toFixed(2).replace(".", ",") + ")");
-    else if (avg <= 2.8) why.push("coste promedio bajo (" + avg.toFixed(2).replace(".", ",") + ")");
-    if (cmdSink) { h += 18; why.push("tu comandante tiene una habilidad que gasta maná"); }
-    if (cmdMv >= 5) { h += (cmdMv - 4) * 6; why.push("tu comandante cuesta " + cmdMv); }
+    if (avg >= 3.4) why.push(L("coste promedio alto (") + avg.toFixed(2).replace(".", L.dec) + ")");
+    else if (avg <= 2.8) why.push(L("coste promedio bajo (") + avg.toFixed(2).replace(".", L.dec) + ")");
+    if (cmdSink) { h += 18; why.push(L("tu comandante tiene una habilidad que gasta maná")); }
+    if (cmdMv >= 5) { h += (cmdMv - 4) * 6; why.push(L("tu comandante cuesta ") + cmdMv); }
     var sinkN = sinks.length + xspells.length;
     h += Math.min(30, sinks.length * 3 + xspells.length * 4);
-    if (sinkN >= 5) why.push(sinkN + " cartas que piden maná extra (habilidades activadas o X)");
+    if (sinkN >= 5) why.push(sinkN + L(" cartas que piden maná extra (habilidades activadas o X)"));
     h += Math.min(10, equips.length * 2);
-    if (equips.length >= 4) why.push(equips.length + " equipos que hay que pagar para equipar");
+    if (equips.length >= 4) why.push(equips.length + L(" equipos que hay que pagar para equipar"));
     h += Math.min(14, Math.max(0, topEnd - 4) * 2);
-    if (topEnd >= 8) why.push(topEnd + " cartas de coste 6 o más");
+    if (topEnd >= 8) why.push(topEnd + L(" cartas de coste 6 o más"));
     themes.forEach(function (t) { h += THEMES[t].hunger * 8; });
     h = Math.max(0, Math.min(100, Math.round(h)));
     var level = h < 30 ? "low" : h < 55 ? "mid" : h < 75 ? "high" : "max";
-    var LEVEL_ES = { low: "Baja", mid: "Media", high: "Alta", max: "Muy alta" };
+    var LEVEL_ES = { low: L("Baja"), mid: L("Media"), high: L("Alta"), max: L("Muy alta") };
 
     // ---------------------------------------------------- ramp
     var dedicated = s.ramp || 0;
@@ -360,7 +361,7 @@
     if (themes.indexOf("tribal") >= 0) return "engine";
     return "other";
   }
-  var ROLE_ES = { ramp: "ramp", draw: "robo", interaction: "interacción", wipe: "barrido", protect: "protección", engine: "motor del mazo", other: "otra función", land: "tierra" };
+  var ROLE_ES = { ramp: "ramp", draw: L("robo"), interaction: L("interacción"), wipe: L("barrido"), protect: L("protección"), engine: L("motor del mazo"), other: L("otra función"), land: L("tierra") };
   function pctS(x) { return Math.round(x * 100) + "%"; }
 
   /* model: deck, an: Advisor.analyze result, edh: fetchEdhrec result or null,
@@ -407,46 +408,48 @@
     function best(r, n, filter) {
       return cands.filter(function (o) { return !used[o.c.name] && (!r || o.role === r) && (!filter || filter(o)); }).slice(0, n || 3);
     }
-    function chip(o) { used[o.c.name] = 1; return { name: o.c.name, note: "en " + pctS(o.e.incl) + " de los mazos" + (o.e.syn > 0.1 ? " · sinergia alta" : ""), img: o.c.img }; }
+    function chip(o) { used[o.c.name] = 1; return { name: o.c.name, note: L("en ") + pctS(o.e.incl) + L(" de los mazos") + (o.e.syn > 0.1 ? L(" · sinergia alta") : ""), img: o.c.img }; }
 
     // ---- reading: how the community plays this commander
-    if (edh && edh.themes.length) add("info", "eye", "Cómo se juega " + cmd[0],
-      "En " + edh.decks.toLocaleString("es-CL") + " mazos de EDHREC, los temas más comunes con tu comandante son <b>" + edh.themes.slice(0, 3).map(function (t) { return t.name; }).join(", ") + "</b>. " +
-      "Leí tu lista como <b>" + (an.themeNames.length ? an.themeNames.join(" + ") : "midrange") + "</b>." +
-      (match ? " Comparando cartas, tu lista se parece más a los mazos <b>«" + match[0].name + "»</b> (" + match[0].decks + " mazos)" +
-        (match[0].hits.length ? ", por cartas como " + match[0].hits.slice(0, 3).join(", ") : "") + (mt ? ". Uso esos mazos como referencia para las sugerencias." : ".") : ""));
+    if (edh && edh.themes.length) add("info", "eye", L("Cómo se juega ") + cmd[0],
+      L("En ") + edh.decks.toLocaleString(L("es-CL")) + L(" mazos de EDHREC, los temas más comunes con tu comandante son <b>") + edh.themes.slice(0, 3).map(function (t) { return t.name; }).join(", ") + "</b>. " +
+      L("Leí tu lista como <b>") + (an.themeNames.length ? an.themeNames.join(" + ") : "midrange") + "</b>." +
+      (match ? L(" Comparando cartas, tu lista se parece más a los mazos <b>«") + match[0].name + "»</b> (" + match[0].decks + L(" mazos)") +
+        (match[0].hits.length ? L(", por cartas como ") + match[0].hits.slice(0, 3).join(", ") : "") + (mt ? L(". Uso esos mazos como referencia para las sugerencias.") : ".") : ""));
+    if (tips.length) tips[tips.length - 1].pin = true;
 
     // ---- the plan built around the commander's engine (go tall)
     var P = an.plan2;
     if (P) {
       var S = P.sup;
-      add("good", "crown", "Plan: ir a lo grande con " + P.star,
-        "Tu mazo no gana a lo ancho: " + an.plan + ". Lo que tienes para eso: <b>" + S.copy + "</b> copias, <b>" + S.evasion + "</b> de evasión, <b>" + S.haste + "</b> de prisa, <b>" + S.protect + "</b> de protección o contrahechizos" +
-        (P.engine && P.engine.sac ? " y <b>" + S.fodder + "</b> generadores de criaturas para sacrificar" : "") + ".");
-      if (P.engine && P.others.length) add("warn", "alert", "Criaturas que estorban a " + P.engine.cmd.split(",")[0],
-        P.engine.cmd.split(",")[0] + " puede revelar estas criaturas en vez de " + P.star + ": <b>" + P.others.join(", ") + "</b>. Cada una baja la probabilidad de encontrar tu amenaza. Considera cambiarlas por versiones legendarias o no criaturas.");
-      if (P.engine && P.payload.length === 1) add("info", "lock", "Plan de respaldo",
-        "Tu comandante solo puede encontrar a <b>" + P.star + "</b>. Si te la exilian o la roban, el motor se apaga. Una o dos amenazas de respaldo que tu comandante pueda revelar (o formas de recuperarla) hacen el plan más resistente.");
+      add("good", "crown", L("Plan: ir a lo grande con ") + P.star,
+        L("Tu mazo no gana a lo ancho: ") + an.plan + L(". Lo que tienes para eso: <b>") + S.copy + L("</b> copias, <b>") + S.evasion + L("</b> de evasión, <b>") + S.haste + L("</b> de prisa, <b>") + S.protect + L("</b> de protección o contrahechizos") +
+        (P.engine && P.engine.sac ? L(" y <b>") + S.fodder + L("</b> generadores de criaturas para sacrificar") : "") + ".");
+      tips[tips.length - 1].pin = true;
+      if (P.engine && P.others.length) add("warn", "alert", L("Criaturas que estorban a ") + P.engine.cmd.split(",")[0],
+        P.engine.cmd.split(",")[0] + L(" puede revelar estas criaturas en vez de ") + P.star + ": <b>" + P.others.join(", ") + L("</b>. Cada una baja la probabilidad de encontrar tu amenaza. Considera cambiarlas por versiones legendarias o no criaturas."));
+      if (P.engine && P.payload.length === 1) add("info", "lock", L("Plan de respaldo"),
+        L("Tu comandante solo puede encontrar a <b>") + P.star + L("</b>. Si te la exilian o la roban, el motor se apaga. Una o dos amenazas de respaldo que tu comandante pueda revelar (o formas de recuperarla) hacen el plan más resistente."));
       var NEED = [
-        ["copy", 3, "Copias", "Copiar tu amenaza duplica el daño y te deja un respaldo si la eliminan."],
-        ["haste", 2, "Prisa", "Con prisa atacas el mismo turno en que la pones en juego, antes de que respondan."],
-        ["evasion", 3, "Evasión", "Una amenaza enorme que no se puede bloquear gana en uno o dos golpes."],
-        ["protect", 6, "Protección", "Tu plan depende de una sola carta: protegerla (o contrarrestar la respuesta) es clave."]
+        ["copy", 3, L("Copias"), L("Copiar tu amenaza duplica el daño y te deja un respaldo si la eliminan.")],
+        ["haste", 2, L("Prisa"), L("Con prisa atacas el mismo turno en que la pones en juego, antes de que respondan.")],
+        ["evasion", 3, L("Evasión"), L("Una amenaza enorme que no se puede bloquear gana en uno o dos golpes.")],
+        ["protect", 6, L("Protección"), L("Tu plan depende de una sola carta: protegerla (o contrarrestar la respuesta) es clave.")]
       ];
-      if (P.engine && P.engine.sac) NEED.push(["fodder", 6, "Criaturas para sacrificar", P.engine.cmd.split(",")[0] + " pide sacrificar otra criatura: los generadores de fichas te dan material todos los turnos."]);
+      if (P.engine && P.engine.sac) NEED.push(["fodder", 6, L("Criaturas para sacrificar"), P.engine.cmd.split(",")[0] + L(" pide sacrificar otra criatura: los generadores de fichas te dan material todos los turnos.")]);
       NEED.forEach(function (n) {
         if (S[n[0]] >= n[1]) return;
         var tag = n[0] === "fodder" ? "tokens" : n[0];
         var list = best(null, 3, function (o) { return (o.c.tags || []).indexOf(tag) >= 0 || (n[0] === "protect" && (o.c.tags || []).indexOf("counter") >= 0); });
         add("warn", n[0] === "protect" ? "lock" : n[0] === "haste" ? "flame" : n[0] === "evasion" ? "eye" : n[0] === "copy" ? "cycle" : "spell",
-          n[2] + " para " + P.star, "Tienes <b>" + S[n[0]] + "</b>; para este plan conviene tener " + n[1] + " o más. " + n[3], list.map(chip));
+          n[2] + L(" para ") + P.star, L("Tienes <b>") + S[n[0]] + L("</b>; para este plan conviene tener ") + n[1] + L(" o más. ") + n[3], list.map(chip));
       });
     }
 
     // ---- swaps: weakest cards for the deck vs. proven cards with the same job
     var solid = edh && edh.decks >= 300;
-    if (edh && !solid) add("info", "eye", "Pocos datos de tu comandante",
-      "EDHREC tiene solo " + edh.decks + " mazos con tu comandante, así que sus recomendaciones son menos confiables. No te sugiero cambios carta por carta; las cartas de abajo son ideas para revisar.");
+    if (edh && !solid) add("info", "eye", L("Pocos datos de tu comandante"),
+      L("EDHREC tiene solo ") + edh.decks + L(" mazos con tu comandante, así que sus recomendaciones son menos confiables. No te sugiero cambios carta por carta; las cartas de abajo son ideas para revisar."));
     if (solid) {
       // Never suggest cutting: ramp (the mana section handles it), Game
       // Changers, pieces of the plan, finishers, or cards that are staples
@@ -464,11 +467,11 @@
                 (w.role === "other" ? best(null, 1, function (o) { return o.score > w.score + 0.2 && o.c.cmc <= w.x.cmc + 1 && o.role !== "ramp"; })[0] : null);
         if (!o) return;
         used[o.c.name] = 1;
-        swaps.push({ out: w.x.name, outNote: (w.e ? "en " + pctS(w.incl) + " de los mazos" : "casi nadie la juega con tu comandante"),
-                     inn: o.c.name, inNote: "en " + pctS(o.e.incl) + " de los mazos" + (o.e.syn > 0.1 ? ", sinergia alta" : ""), role: ROLE_ES[o.role] || "", img: o.c.img });
+        swaps.push({ out: w.x.name, outNote: (w.e ? L("en ") + pctS(w.incl) + L(" de los mazos") : L("casi nadie la juega con tu comandante")),
+                     inn: o.c.name, inNote: L("en ") + pctS(o.e.incl) + L(" de los mazos") + (o.e.syn > 0.1 ? L(", sinergia alta") : ""), role: ROLE_ES[o.role] || "", img: o.c.img });
       });
-      if (swaps.length) tips.push({ level: "warn", ic: "cycle", title: "Cambios sugeridos",
-        text: "Estas cartas aportan poco a tu plan comparadas con lo que juegan los mazos de tu comandante. Cada cambio mantiene la función (y un coste parecido).", swaps: swaps });
+      if (swaps.length) tips.push({ level: "warn", ic: "cycle", title: L("Cambios sugeridos"),
+        text: L("Estas cartas aportan poco a tu plan comparadas con lo que juegan los mazos de tu comandante. Cada cambio mantiene la función (y un coste parecido)."), swaps: swaps });
     }
 
     // ---- engine: enough pieces of the main theme
@@ -483,50 +486,50 @@
         return t.indexOf(th) >= 0;
       }).length;
       var eng = best("engine", 4);
-      if (pieces < 18) add(pieces < 12 ? "warn" : "info", "sparkle", "Refuerza el motor: " + name,
-        "Tienes <b>" + pieces + "</b> cartas que empujan tu plan principal. Un mazo enfocado suele tener entre 20 y 30: más piezas del motor hacen que el mazo haga lo mismo casi todas las partidas.", eng.map(chip));
-      else add("good", "sparkle", "Motor sólido: " + name, "Tienes <b>" + pieces + "</b> cartas que empujan tu plan principal. Buen nivel de foco." + (eng.length ? " Si quieres más, estas son las más jugadas que te faltan:" : ""), eng.slice(0, 3).map(chip));
+      if (pieces < 18) add(pieces < 12 ? "warn" : "info", "sparkle", L("Refuerza el motor: ") + name,
+        L("Tienes <b>") + pieces + L("</b> cartas que empujan tu plan principal. Un mazo enfocado suele tener entre 20 y 30: más piezas del motor hacen que el mazo haga lo mismo casi todas las partidas."), eng.map(chip));
+      else add("good", "sparkle", L("Motor sólido: ") + name, L("Tienes <b>") + pieces + L("</b> cartas que empujan tu plan principal. Buen nivel de foco.") + (eng.length ? L(" Si quieres más, estas son las más jugadas que te faltan:") : ""), eng.slice(0, 3).map(chip));
     } else {
-      add("info", "sparkle", "Sin un plan claro", "No encontré un tema dominante en tu lista. Los mazos con un motor claro (20 o más cartas que se potencian entre sí) ganan más seguido." +
-        (edh && edh.themes.length ? " Con tu comandante, lo más común es <b>" + edh.themes[0].name + "</b>." : ""), best("engine", 4).map(chip));
+      add("info", "sparkle", L("Sin un plan claro"), L("No encontré un tema dominante en tu lista. Los mazos con un motor claro (20 o más cartas que se potencian entre sí) ganan más seguido.") +
+        (edh && edh.themes.length ? L(" Con tu comandante, lo más común es <b>") + edh.themes[0].name + "</b>." : ""), best("engine", 4).map(chip));
     }
 
     // ---- card draw
     var drawN = cards.filter(function (x) { return DRAW.indexOf(x.kind) >= 0; }).length;
-    if (drawN < 10) add(drawN < 7 ? "warn" : "info", "draw", "Más ventaja de cartas",
-      "Tienes <b>" + drawN + "</b> " + (drawN === 1 ? "carta" : "cartas") + " de robo. La guía recomienda 12 o más que roben más de una carta (unas 8 baratas y 4 caras). Es lo que más ayuda a que el mazo no se quede sin gasolina.", best("draw", 4).map(chip));
+    if (drawN < 10) add(drawN < 7 ? "warn" : "info", "draw", L("Más ventaja de cartas"),
+      L("Tienes <b>") + drawN + "</b> " + (drawN === 1 ? L("carta") : L("cartas")) + L(" de robo. La guía recomienda 12 o más que roben más de una carta (unas 8 baratas y 4 caras). Es lo que más ayuda a que el mazo no se quede sin gasolina."), best("draw", 4).map(chip));
 
     // ---- interaction and wipes
     var inter = an.interaction;
-    if (inter < 8) add(inter < 6 ? "bad" : "warn", "alert", "Poca interacción",
-      "Detecté <b>" + inter + "</b> cartas para responder (" + an.removal + " de remoción, " + an.counter + " contrahechizos, " + an.wipe + " barridos). Lo recomendado son unas 10. Prefiere las baratas e instantáneas.", best("interaction", 4).map(chip));
-    if (!an.wipe) add("info", "alert", "Sin barridos de mesa",
-      "No tienes barridos. Uno a tres te salvan cuando otro jugador se escapa." + (themes.indexOf("tokens") >= 0 || themes.indexOf("voltron") >= 0 ? " Como tu mazo depende de su mesa, elige barridos que no te dañen tanto (o que dejen vivo a tu comandante)." : ""), best("wipe", 3).map(chip));
-    else if (an.wipe > 4) add("info", "alert", "Muchos barridos", "Tienes " + an.wipe + " barridos. Con más de 4 sueles destruir tu propio plan; considera cambiar alguno por remoción puntual.");
+    if (inter < 8) add(inter < 6 ? "bad" : "warn", "alert", L("Poca interacción"),
+      L("Detecté <b>") + inter + L("</b> cartas para responder (") + an.removal + L(" de remoción, ") + an.counter + L(" contrahechizos, ") + an.wipe + L(" barridos). Lo recomendado son unas 10. Prefiere las baratas e instantáneas."), best("interaction", 4).map(chip));
+    if (!an.wipe) add("info", "alert", L("Sin barridos de mesa"),
+      L("No tienes barridos. Uno a tres te salvan cuando otro jugador se escapa.") + (themes.indexOf("tokens") >= 0 || themes.indexOf("voltron") >= 0 ? L(" Como tu mazo depende de su mesa, elige barridos que no te dañen tanto (o que dejen vivo a tu comandante).") : ""), best("wipe", 3).map(chip));
+    else if (an.wipe > 4) add("info", "alert", L("Muchos barridos"), L("Tienes ") + an.wipe + L(" barridos. Con más de 4 sueles destruir tu propio plan; considera cambiar alguno por remoción puntual."));
 
     // ---- protection when the commander is the plan
     var protN = cards.filter(function (x) { return (x.tags || []).indexOf("protect") >= 0 || /Boots|Greaves|Shroud|Hexproof|Heroic Intervention|Teferi's Protection/i.test(x.name); }).length;
-    if (!P && (themes.indexOf("voltron") >= 0 || an.cmdSink) && protN < 4) add("warn", "lock", "Protege a tu comandante",
-      "Tu plan pasa por tu comandante y solo tienes <b>" + protN + "</b> " + (protN === 1 ? "carta" : "cartas") + " para protegerlo. Lo habitual en estos mazos son 4 a 6 (botas, escudos, contrahechizos o hechizos que den indestructible).", best("protect", 3).map(chip));
+    if (!P && (themes.indexOf("voltron") >= 0 || an.cmdSink) && protN < 4) add("warn", "lock", L("Protege a tu comandante"),
+      L("Tu plan pasa por tu comandante y solo tienes <b>") + protN + "</b> " + (protN === 1 ? L("carta") : L("cartas")) + L(" para protegerlo. Lo habitual en estos mazos son 4 a 6 (botas, escudos, contrahechizos o hechizos que den indestructible)."), best("protect", 3).map(chip));
 
     // ---- ways to win
-    if (!an.combatPlan && an.finisherN < 2) add("info", "crown", "¿Cómo cierras la partida?",
-      "Encontré " + (an.finisherN ? "solo <b>" + an.finishers.join(", ") + "</b>" : "pocas cartas") + " que cierren la partida. Lo ideal son 3 o 4 formas claras de ganar con tu mesa normal.");
+    if (!an.combatPlan && an.finisherN < 2) add("info", "crown", L("¿Cómo cierras la partida?"),
+      L("Encontré ") + (an.finisherN ? L("solo <b>") + an.finishers.join(", ") + "</b>" : L("pocas cartas")) + L(" que cierren la partida. Lo ideal son 3 o 4 formas claras de ganar con tu mesa normal."));
 
     // ---- curve
     var heavy = rated.filter(function (r) { return r.x.cmc >= 6; }).sort(function (a, b) { return a.score - b.score; });
-    if (heavy.length > 8) add("warn", "chart", "Recorta el tope de la curva",
-      "Tienes <b>" + heavy.length + "</b> cartas de coste 6 o más. La guía sugiere quedarte con 3 o 4 realmente decisivas. Las que menos aportan" + (edh ? " según los mazos de tu comandante" : "") + ": <b>" + heavy.slice(0, 4).map(function (r) { return r.x.name; }).join(", ") + "</b>.");
+    if (heavy.length > 8) add("warn", "chart", L("Recorta el tope de la curva"),
+      L("Tienes <b>") + heavy.length + L("</b> cartas de coste 6 o más. La guía sugiere quedarte con 3 o 4 realmente decisivas. Las que menos aportan") + (edh ? L(" según los mazos de tu comandante") : "") + ": <b>" + heavy.slice(0, 4).map(function (r) { return r.x.name; }).join(", ") + "</b>.");
 
     // ---- bracket
     var br = gcN > 3 ? 4 : gcN > 0 ? 3 : 2;
-    add(gcN > 3 || tutors > 5 ? "warn" : "info", "book", "Nivel de poder (bracket)",
-      "Tienes <b>" + gcN + "</b> " + (gcN === 1 ? "Game Changer" : "Game Changers") + " y <b>" + tutors + "</b> " + (tutors === 1 ? "tutor" : "tutores") + ". Eso te ubica en <b>bracket " + br + "</b>" + (br === 2 ? " o menos" : " o más") +
-      (gcN > 3 ? ". Para jugar en bracket 3, deja máximo 3 Game Changers." : gcN === 0 ? ". Si tu mesa juega bracket 3, puedes sumar hasta 3 Game Changers." : ".") +
-      (tutors > 5 ? " Más de 5 tutores hace el mazo muy repetitivo para una mesa casual." : "") + " (Los combos y la destrucción masiva de tierras también suben el nivel; eso no lo reviso.)");
+    add(gcN > 3 || tutors > 5 ? "warn" : "info", "book", L("Nivel de poder (bracket)"),
+      L("Tienes <b>") + gcN + "</b> " + (gcN === 1 ? "Game Changer" : "Game Changers") + L(" y <b>") + tutors + "</b> " + (tutors === 1 ? "tutor" : L("tutores")) + L(". Eso te ubica en <b>bracket ") + br + "</b>" + (br === 2 ? L(" o menos") : L(" o más")) +
+      (gcN > 3 ? L(". Para jugar en bracket 3, deja máximo 3 Game Changers.") : gcN === 0 ? L(". Si tu mesa juega bracket 3, puedes sumar hasta 3 Game Changers.") : ".") +
+      (tutors > 5 ? L(" Más de 5 tutores hace el mazo muy repetitivo para una mesa casual.") : "") + L(" (Los combos y la destrucción masiva de tierras también suben el nivel; eso no lo reviso.)"));
 
     var order = { bad: 0, warn: 1, info: 2, good: 3 };
-    var first = tips.filter(function (t) { return t.title.indexOf("Cómo se juega") === 0 || t.title.indexOf("Plan: ") === 0; });
+    var first = tips.filter(function (t) { return t.pin; });
     var rest = tips.filter(function (t) { return first.indexOf(t) < 0; }).sort(function (x, y) { return order[x.level] - order[y.level]; });
     return first.concat(rest);
   }
@@ -594,7 +597,7 @@
     var base = proxy.replace(/\/+$/, "");
     function get(path) {
       return f(base + path, { headers: { Accept: "application/json" } }).then(function (r) {
-        if (!r.ok) throw new Error("intermediario " + r.status); return r.json();
+        if (!r.ok) throw new Error(L("intermediario ") + r.status); return r.json();
       });
     }
     var name = commander.split(" // ")[0];

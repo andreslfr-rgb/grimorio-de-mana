@@ -1,3 +1,4 @@
+var L = (typeof self !== "undefined" && self.L) || (function () { var f = function (s) { return s; }; f.dec = ","; f.lang = "es"; return f; })();
 /* Grimorio de Maná: reads a decklist (Moxfield / ManaBox / plain text, or a
  * Moxfield link), looks the cards up on Scryfall and sorts them into the
  * simulator's card kinds. Works in the browser (window.DeckTools) and in
@@ -9,21 +10,21 @@
   // Same names as sim.js. "land", "tapland", "fetch" are lands; "spell" is any
   // other nonland card, simulated by its mana value.
   var KINDS = {
-    land:      { label: "Tierra",                 group: "lands" },
-    tapland:   { label: "Tierra que entra girada", group: "lands" },
+    land:      { label: L("Tierra"),                 group: "lands" },
+    tapland:   { label: L("Tierra que entra girada"), group: "lands" },
     fetch:     { label: "Fetchland",              group: "lands" },
-    sol:       { label: "Sol Ring (rápido)",      group: "ramp" },
-    rock:      { label: "Roca de maná",           group: "ramp" },
-    dork:      { label: "Criatura de maná",       group: "ramp" },
-    growth:    { label: "Busca 1 tierra",         group: "ramp" },
-    cultivate: { label: "Busca 2 tierras",        group: "ramp" },
-    cantrip:   { label: "Robo barato (1)",        group: "draw" },
-    draw2:     { label: "Roba 2",                 group: "draw" },
-    draw3:     { label: "Roba 3+",                group: "draw" },
-    engine:    { label: "Motor de robo",          group: "draw" },
-    value:     { label: "Criatura que roba",      group: "draw" },
-    wheel:     { label: "Wheel (descarta y roba 7)", group: "draw" },
-    spell:     { label: "Hechizo",                group: "spells" }
+    sol:       { label: L("Sol Ring (rápido)"),      group: "ramp" },
+    rock:      { label: L("Roca de maná"),           group: "ramp" },
+    dork:      { label: L("Criatura de maná"),       group: "ramp" },
+    growth:    { label: L("Busca 1 tierra"),         group: "ramp" },
+    cultivate: { label: L("Busca 2 tierras"),        group: "ramp" },
+    cantrip:   { label: L("Robo barato (1)"),        group: "draw" },
+    draw2:     { label: L("Roba 2"),                 group: "draw" },
+    draw3:     { label: L("Roba 3+"),                group: "draw" },
+    engine:    { label: L("Motor de robo"),          group: "draw" },
+    value:     { label: L("Criatura que roba"),      group: "draw" },
+    wheel:     { label: L("Wheel (descarta y roba 7)"), group: "draw" },
+    spell:     { label: L("Hechizo"),                group: "spells" }
   };
   var LAND_KINDS = ["land", "tapland", "fetch"];
   var RAMP_KINDS = ["sol", "dork", "rock", "growth", "cultivate"];
@@ -92,11 +93,11 @@
    * requests from other sites; the caller then asks for the text export. */
   function fetchMoxfield(url, fetchFn) {
     var id = moxfieldId(url);
-    if (!id) return Promise.reject(new Error("No reconozco ese link de Moxfield."));
+    if (!id) return Promise.reject(new Error(L("No reconozco ese link de Moxfield.")));
     fetchFn = fetchFn || fetch;
     return fetchFn("https://api2.moxfield.com/v3/decks/all/" + id)
       .then(function (r) {
-        if (!r.ok) throw new Error("Moxfield respondió " + r.status);
+        if (!r.ok) throw new Error(L("Moxfield respondió ") + r.status);
         return r.json();
       })
       .then(function (d) {
@@ -112,7 +113,7 @@
         add("commanders");
         lines.push("", "Deck");
         add("mainboard");
-        return { name: d.name || "Mazo de Moxfield", text: lines.join("\n") };
+        return { name: d.name || L("Mazo de Moxfield"), text: lines.join("\n") };
       });
   }
 
@@ -138,7 +139,7 @@
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify({ identifiers: ids })
       }).then(function (r) {
-        if (!r.ok) throw new Error("Scryfall respondió " + r.status);
+        if (!r.ok) throw new Error(L("Scryfall respondió ") + r.status);
         return r.json();
       }).then(function (d) {
         (d.data || []).forEach(function (c) {
@@ -230,7 +231,7 @@
     // no MDFCs). Back face that enters tapped counts as a tapped land.
     if (c.layout === "modal_dfc" && c.card_faces && /\bLand\b/.test(c.card_faces[1].type_line || "")) {
       var back = c.card_faces[1].oracle_text || "";
-      return { kind: enterTapped(back) ? "tapland" : "land", mv: 0, note: "MDFC: cuenta como tierra" };
+      return { kind: enterTapped(back) ? "tapland" : "land", mv: 0, note: L("MDFC: cuenta como tierra") };
     }
     if (FAST_MANA[frontName(name)]) return { kind: "sol", mv: 1 };
     var makesMana = /\{T\}[^:.]*: Add /i.test(text);
@@ -340,8 +341,8 @@
   function hasSink(t) {
     var lines = t.split("\n");
     for (var i = 0; i < lines.length; i++) {
-      var L = lines[i].replace(/^[^:]*?—\s*/, "");
-      var m = /^([^:"]{0,80}?):\s*(.*)$/.exec(L);
+      var ln = lines[i].replace(/^[^:]*?—\s*/, "");
+      var m = /^([^:"]{0,80}?):\s*(.*)$/.exec(ln);
       if (!m) continue;
       var cost = m[1], eff = m[2];
       if (!/\{(?:\d+|X|[WUBRGC]|[WUBRG]\/[WUBRGP])\}/.test(cost)) continue;
@@ -407,7 +408,7 @@
       }
     }
     return {
-      name: name || (commanders[0] ? commanders[0].name : "Mi mazo"),
+      name: name || (commanders[0] ? commanders[0].name : L("Mi mazo")),
       cards: list,
       commanderCards: commanders,
       createdAt: Date.now()

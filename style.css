@@ -656,3 +656,25 @@ table.data th { color: var(--ink-2); font-weight: 600; letter-spacing: .04em; }
 .loadingp::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 10px; transform: rotate(45deg); border: 1.5px solid var(--cyan); animation: dspin 1s var(--ease) infinite; }
 .tips .cats li { display: block; padding: 0; border: 0; background: none; animation: none; }
 .quote .rd-k { letter-spacing: .04em; text-transform: none; font-size: 12px; color: var(--ink-3); font-weight: 600; }
+
+/* ---------------------------------------------------------------- language switch */
+.top-r { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.lang {
+  display: inline-flex; padding: 2px; gap: 2px;
+  background: rgba(111, 216, 255, .06); border: 1px solid rgba(111, 216, 255, .35);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+.lang button {
+  min-width: 34px; min-height: 30px; padding: 0 8px; border: 0; cursor: pointer; background: none;
+  font-family: var(--display); font-size: 12px; font-weight: 600; letter-spacing: .12em;
+  color: var(--ink-3); transition: color .2s, background .2s;
+}
+.lang button:hover { color: var(--ink); }
+.lang button.on {
+  color: #04121f; background: linear-gradient(180deg, var(--cyan-hi), var(--cyan));
+  box-shadow: 0 0 10px rgba(111, 216, 255, .5);
+}
+@media (max-width: 420px) {
+  .brand-text { font-size: 14px; letter-spacing: .12em; }
+  .top-r .pill { padding: 7px 10px; }
+}

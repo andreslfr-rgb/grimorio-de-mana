@@ -2,6 +2,7 @@
  * the charts and the oracle's tips. */
 (function () {
   "use strict";
+  var L = window.L;
   var D = window.DeckTools, S = window.CommanderSim, A = window.Advisor;
   var $ = function (id) { return document.getElementById(id); };
   var STORE = "grimorio.decks.v1";
@@ -36,14 +37,14 @@
 
   // ================================================================ helpers
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function pct(x, d) { return (x * 100).toFixed(d == null ? 0 : d).replace(".", ",") + "%"; }
-  function num(x, d) { return x.toFixed(d == null ? 1 : d).replace(".", ","); }
+  function pct(x, d) { return (x * 100).toFixed(d == null ? 0 : d).replace(".", L.dec) + "%"; }
+  function num(x, d) { return x.toFixed(d == null ? 1 : d).replace(".", L.dec); }
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function icon(name, cls) { return '<svg class="ic' + (cls ? " " + cls : "") + '" aria-hidden="true"><use href="#i-' + name + '"/></svg>'; }
   function plural(n, one, many) { return n === 1 ? one : many; }
   function orbs(colors) {
     if (!colors) return '<i class="orb C" title="Incoloro"></i>';
-    var names = { W: "Blanco", U: "Azul", B: "Negro", R: "Rojo", G: "Verde" };
+    var names = { W: L("Blanco"), U: L("Azul"), B: L("Negro"), R: L("Rojo"), G: L("Verde") };
     return colors.split("").map(function (c) { return '<i class="orb ' + c + '" title="' + names[c] + '"></i>'; }).join("");
   }
   function show(view) {
@@ -99,12 +100,12 @@
     var p;
     if (activeTab() === "link") {
       var url = $("deckLink").value.trim();
-      if (!D.moxfieldId(url)) { setStatus("Pega un link como https://moxfield.com/decks/…", true); btn.disabled = false; return; }
-      setStatus("Consultando a Moxfield…");
+      if (!D.moxfieldId(url)) { setStatus(L("Pega un link como https://moxfield.com/decks/…"), true); btn.disabled = false; return; }
+      setStatus(L("Consultando a Moxfield…"));
       var px = proxyUrl();
       p = D.fetchMoxfield(url, px ? function (u) { return fetch(px + "/moxfield/deck/" + D.moxfieldId(url)); } : null).then(function (r) { return importText(r.text, name || r.name); }, function () {
         setTab("text");
-        throw new Error("Moxfield no dejó leer el mazo desde aquí. Copia la lista en Moxfield (Más → Exportar → Copiar texto plano) y pégala en esta pestaña.");
+        throw new Error(L("Moxfield no dejó leer el mazo desde aquí. Copia la lista en Moxfield (Más → Exportar → Copiar texto plano) y pégala en esta pestaña."));
       });
     } else {
       p = importText($("deckText").value, name);
@@ -115,18 +116,18 @@
 
   function importText(text, name) {
     var parsed = D.parseList(text);
-    if (!parsed.entries.length) return Promise.reject(new Error("No encontré cartas en el texto. Una carta por línea, como «1 Sol Ring»."));
-    setStatus("Consultando a Scryfall por " + parsed.entries.length + " cartas…");
+    if (!parsed.entries.length) return Promise.reject(new Error(L("No encontré cartas en el texto. Una carta por línea, como «1 Sol Ring».")));
+    setStatus(L("Consultando a Scryfall por ") + parsed.entries.length + L(" cartas…"));
     return D.lookup(parsed.entries.map(function (e) { return e.name; }), null, function (done, all) {
-      setStatus("Consultando a Scryfall… " + done + " de " + all);
+      setStatus(L("Consultando a Scryfall… ") + done + L(" de ") + all);
     }, parsed.entries).then(function (r) {
       var model = D.buildModel(parsed, r.cards, name);
       model.notFound = r.notFound;
-      if (!model.cards.length) throw new Error("Scryfall no reconoció las cartas. Revisa el formato de la lista.");
+      if (!model.cards.length) throw new Error(L("Scryfall no reconoció las cartas. Revisa el formato de la lista."));
       setStatus("");
       openDeck(newDeck(model));
     }, function (e) {
-      throw new Error("No pude consultar a Scryfall (" + e.message + "). ¿Tienes conexión?");
+      throw new Error(L("No pude consultar a Scryfall (") + e.message + L("). ¿Tienes conexión?"));
     });
   }
 
@@ -148,7 +149,7 @@
     Object.keys(curve).forEach(function (k) { if (+k <= 2) cheap += curve[k]; if (+k >= 6) top += curve[k]; });
     openDeck({
       id: "demo", generic: true,
-      model: { name: "Mazo genérico", cards: [], commanderCards: [{ name: "Comandante genérico", cmc: 4, identity: "", art: "" }] },
+      model: { name: L("Mazo genérico"), cards: [], commanderCards: [{ name: L("Comandante genérico"), cmc: 4, identity: "", art: "" }] },
       base: { lands: 37, tapped: 0, fetches: 0, rampMix: rm, drawMix: dm, curve: curve, ramp: 10, draw: 10,
               commander: 4, colors: "", allColorLands: 0, total: 99, avg: 3.2, spells: 42, nonland: 62,
               cheap: cheap + 9, top: top },
@@ -167,11 +168,11 @@
       var s = D.summarize(d.model);
       var li = el("li");
       li.innerHTML = (c.art ? '<img class="thumb" alt="" loading="lazy" src="' + esc(c.art) + '">' : '<span class="thumb"></span>') +
-        '<button class="open"><b>' + esc(d.model.name) + '</b><span>' + s.lands + " tierras · " + s.ramp + " ramp · " + s.draw + " robo</span></button>" +
-        '<button class="del" aria-label="Borrar ' + esc(d.model.name) + '">' + icon("trash") + "</button>";
+        '<button class="open"><b>' + esc(d.model.name) + '</b><span>' + s.lands + L(" tierras · ") + s.ramp + " ramp · " + s.draw + L(" robo</span></button>") +
+        L('<button class="del" aria-label="Borrar ') + esc(d.model.name) + '">' + icon("trash") + "</button>";
       li.querySelector(".open").addEventListener("click", function () { openDeck(d); });
       li.querySelector(".del").addEventListener("click", function () {
-        if (!confirm("¿Borrar «" + d.model.name + "» de este dispositivo?")) return;
+        if (!confirm(L("¿Borrar «") + d.model.name + L("» de este dispositivo?"))) return;
         state.decks = state.decks.filter(function (x) { return x.id !== d.id; });
         try { localStorage.setItem(STORE, JSON.stringify(state.decks)); } catch (e) { /* ignore */ }
         renderSaved();
@@ -195,21 +196,21 @@
   }
 
   function renderHero() {
-    var m = state.cur.model, c = m.commanderCards[0] || { name: "Sin comandante", cmc: 4, identity: "" };
+    var m = state.cur.model, c = m.commanderCards[0] || { name: L("Sin comandante"), cmc: 4, identity: "" };
     $("heroName").textContent = m.commanderCards.length ? m.commanderCards.map(function (x) { return x.name; }).join(" + ") : m.name;
     var glow = "radial-gradient(circle at 70% 30%, #1d4f7a, #060a14 70%)";
     $("heroArt").style.backgroundImage = c.art ? 'url("' + c.art.replace(/"/g, "") + '"), ' + glow : glow;
-    $("heroCredit").textContent = c.artist ? "Arte: " + c.artist : "";
+    $("heroCredit").textContent = c.artist ? L("Arte: ") + c.artist : "";
     var s = base();
     $("heroOrbs").innerHTML = orbs(s.colors);
     $("heroCmc").textContent = s.commander;
     var named = m.name && m.commanderCards.length && m.name !== m.commanderCards[0].name;
-    $("heroDeck").textContent = (named ? m.name + " · " : "") + (s.total + m.commanderCards.length) + " cartas";
+    $("heroDeck").textContent = (named ? m.name + " · " : "") + (s.total + m.commanderCards.length) + L(" cartas");
     var cands = m.cards.filter(function (x) { return x.legendary && x.qty === 1; });
     var wrap = $("cmdrPickWrap"), sel = $("cmdrPick");
     if (!state.cur.generic && (cands.length || !m.commanderCards.length)) {
       wrap.classList.remove("hidden");
-      sel.innerHTML = (m.commanderCards[0] ? '<option value="">' + esc(m.commanderCards[0].name) + "</option>" : '<option value="">— elige —</option>') +
+      sel.innerHTML = (m.commanderCards[0] ? '<option value="">' + esc(m.commanderCards[0].name) + "</option>" : L('<option value="">— elige —</option>')) +
         cands.map(function (x) { return '<option value="' + esc(x.name) + '">' + esc(x.name) + "</option>"; }).join("");
     } else wrap.classList.add("hidden");
   }
@@ -229,10 +230,10 @@
   function renderComposition() {
     var s = base(), box = $("composition");
     var stats = [
-      { i: "land", tone: "#5fd39a", g: "Poco común", n: s.lands, l: "Tierras", s: [s.tapped ? s.tapped + " giradas" : "", s.fetches ? s.fetches + " fetch" : ""].filter(Boolean).join(" · ") || "todas entran listas" },
-      { i: "ramp", tone: "#4fb4ff", g: "Raro", n: s.ramp, l: "Ramp", s: rampText(s.rampMix) },
-      { i: "draw", tone: "#b57bff", g: "Épico", n: s.draw, l: "Robo", s: drawText(s.drawMix) },
-      { i: "spell", tone: "#f2c46b", g: "Legendario", n: num(s.avg, 2), l: "Coste promedio", s: "sin contar tierras" }
+      { i: "land", tone: "#5fd39a", g: L("Poco común"), n: s.lands, l: L("Tierras"), s: [s.tapped ? s.tapped + L(" giradas") : "", s.fetches ? s.fetches + " fetch" : ""].filter(Boolean).join(" · ") || L("todas entran listas") },
+      { i: "ramp", tone: "#4fb4ff", g: L("Raro"), n: s.ramp, l: "Ramp", s: rampText(s.rampMix) },
+      { i: "draw", tone: "#b57bff", g: L("Épico"), n: s.draw, l: L("Robo"), s: drawText(s.drawMix) },
+      { i: "spell", tone: "#f2c46b", g: L("Legendario"), n: num(s.avg, 2), l: L("Coste promedio"), s: L("sin contar tierras") }
     ];
     var html = stats.map(function (c) {
       return '<div class="stat" style="--tone:' + c.tone + '"><div class="ico">' + icon(c.i) + '</div><div><div class="n">' + c.n +
@@ -243,14 +244,14 @@
     var bars = "";
     for (k = 0; k <= 8; k++) {
       var v = by[k] || 0;
-      bars += '<div class="b" title="' + v + " cartas de coste " + k + '"><span class="v">' + (v || "") + '</span><div class="bar' + (k >= 6 ? " top" : "") +
+      bars += '<div class="b" title="' + v + L(" cartas de coste ") + k + '"><span class="v">' + (v || "") + '</span><div class="bar' + (k >= 6 ? " top" : "") +
         '" style="--d:' + k + ";height:" + (v / max * 68) + '%"></div><span class="k">' + (k === 8 ? "8+" : k) + "</span></div>";
     }
     var total = s.total + (state.cur.model.commanderCards.length || 0);
-    html += '<div class="curve-card"><div class="l">Curva de maná <span>' + (s.cheap || 0) + " de coste ≤2 · " + (s.top || 0) + " de 6+</span></div>" +
+    html += L('<div class="curve-card"><div class="l">Curva de maná <span>') + (s.cheap || 0) + L(" de coste ≤2 · ") + (s.top || 0) + L(" de 6+</span></div>") +
       '<div class="minicurve">' + bars + "</div>" +
-      (state.cur.generic || total === 100 ? "" : '<div class="s">Tu lista tiene ' + total + " cartas con el comandante. La simulación la ajusta a 99 + comandante quitando o repitiendo hechizos.</div>") +
-      ((state.cur.model.notFound || []).length ? '<div class="s">No encontré en Scryfall: ' + esc(state.cur.model.notFound.join(", ")) + "</div>" : "") +
+      (state.cur.generic || total === 100 ? "" : L('<div class="s">Tu lista tiene ') + total + L(" cartas con el comandante. La simulación la ajusta a 99 + comandante quitando o repitiendo hechizos.</div>")) +
+      ((state.cur.model.notFound || []).length ? L('<div class="s">No encontré en Scryfall: ') + esc(state.cur.model.notFound.join(", ")) + "</div>" : "") +
       "</div>";
     box.innerHTML = html;
   }
@@ -264,12 +265,12 @@
     return by;
   }
   function rampText(m) {
-    var names = { sol: "Sol Ring", rock: "rocas", dork: "criaturas", growth: "busca 1", cultivate: "busca 2" };
-    return Object.keys(names).filter(function (k) { return m[k]; }).map(function (k) { return m[k] + " " + names[k]; }).join(" · ") || "ninguno";
+    var names = { sol: "Sol Ring", rock: L("rocas"), dork: L("criaturas"), growth: L("busca 1"), cultivate: L("busca 2") };
+    return Object.keys(names).filter(function (k) { return m[k]; }).map(function (k) { return m[k] + " " + names[k]; }).join(" · ") || L("ninguno");
   }
   function drawText(m) {
-    var names = { cantrip: "baratos", draw2: "roba 2", draw3: "roba 3+", engine: "motores", value: "criaturas", wheel: "wheels" };
-    return Object.keys(names).filter(function (k) { return m[k]; }).map(function (k) { return m[k] + " " + names[k]; }).join(" · ") || "ninguno";
+    var names = { cantrip: L("baratos"), draw2: L("roba 2"), draw3: L("roba 3+"), engine: L("motores"), value: L("criaturas"), wheel: "wheels" };
+    return Object.keys(names).filter(function (k) { return m[k]; }).map(function (k) { return m[k] + " " + names[k]; }).join(" · ") || L("ninguno");
   }
 
   // ================================================================ sliders
@@ -350,14 +351,14 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=8");
+    var w = new Worker("worker.js?v=9");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
         w.terminate(); if (workers[slot] === w) workers[slot] = null;
         if (e.data.error) reject(new Error(e.data.error)); else resolve(e.data.results);
       };
-      w.onerror = function (e) { reject(new Error(e.message || "error en la simulación")); };
+      w.onerror = function (e) { reject(new Error(e.message || L("error en la simulación"))); };
     });
     w.postMessage({ jobs: jobs });
     return p;
@@ -379,14 +380,14 @@
     var adjOpts = jobs[jobs.length - 1], extra = {};
     if (adjOpts.tapped >= 3) { extra.noTapped = jobs.length; jobs.push(Object.assign({}, adjOpts, { tapped: 0 })); }
     if (adjOpts.drawMix.wheel) { extra.noWheel = jobs.length; jobs.push(withoutWheels(adjOpts)); }
-    setBusy(true, "El oráculo está jugando " + (games * jobs.length).toLocaleString("es") + " partidas…");
+    setBusy(true, L("El oráculo está jugando ") + (games * jobs.length).toLocaleString(L("es-CL")) + L(" partidas…"));
     $("kpis").querySelectorAll(".kpi").forEach(function (k) { k.classList.add("busy"); });
     ["chartCurve", "chartCmdr", "chartSweep"].forEach(function (id) { $(id).classList.add("busy"); });
     post("main", jobs).then(function (res) {
       if (seq !== simSeq) return;
       state.results = { orig: res[0], adj: changed ? res[1] : res[0], changed: changed, games: games, opts: adjOpts,
                         noTapped: extra.noTapped ? res[extra.noTapped] : null, noWheel: extra.noWheel ? res[extra.noWheel] : null };
-      setBusy(false, games.toLocaleString("es") + " partidas por mazo · mismas barajadas para comparar");
+      setBusy(false, games.toLocaleString(L("es-CL")) + L(" partidas por mazo · mismas barajadas para comparar"));
       $("chartCurve").classList.remove("busy"); $("chartCmdr").classList.remove("busy");
       renderKpis(); renderCharts(); renderTips();
       sweep(seq, adjOpts, colorsOn);
@@ -396,21 +397,21 @@
   }
 
   function sweep(seq, adjOpts, colorsOn) {
-    var L = adjOpts.lands, lo = Math.max(28, L - 5), hi = Math.min(46, L + 5);
+    var NL = adjOpts.lands, lo = Math.max(28, NL - 5), hi = Math.min(46, NL + 5);
     var games = state.cur.precise ? 8000 : (colorsOn ? 1500 : 3000), jobs = [];
     for (var l = lo; l <= hi; l++) {
       if (99 - l - sum(adjOpts.rampMix) - sum(adjOpts.drawMix) < 5) break;
-      var tapped = Math.min(Math.round(adjOpts.tapped * l / L), l);
+      var tapped = Math.min(Math.round(adjOpts.tapped * l / NL), l);
       jobs.push(Object.assign({}, adjOpts, { lands: l, tapped: tapped, fetches: Math.min(adjOpts.fetches, l - tapped),
-        duals: adjOpts.colors ? Math.min(Math.round(adjOpts.duals * l / L), l) : 0, games: games }));
+        duals: adjOpts.colors ? Math.min(Math.round(adjOpts.duals * l / NL), l) : 0, games: games }));
     }
-    $("sweepStatus").textContent = "Probando de " + lo + " a " + (lo + jobs.length - 1) + " tierras…";
+    $("sweepStatus").textContent = L("Probando de ") + lo + L(" a ") + (lo + jobs.length - 1) + L(" tierras…");
     $("chartSweep").classList.add("busy");
     post("sweep", jobs).then(function (res) {
       if (seq !== simSeq) return;
       $("chartSweep").classList.remove("busy");
       state.sweep = { rows: res.map(function (r, i) { return { lands: jobs[i].lands, r: r }; }), current: L, games: games };
-      $("sweepStatus").textContent = games.toLocaleString("es") + " partidas por cantidad de tierras";
+      $("sweepStatus").textContent = games.toLocaleString(L("es-CL")) + L(" partidas por cantidad de tierras");
       renderSweep(); renderTips();
     }, function (e) { if (seq === simSeq) $("sweepStatus").textContent = "Error: " + e.message; });
   }
@@ -421,14 +422,14 @@
 
   // ================================================================ KPIs
   var KPI_DEFS = [
-    { id: "t4", i: "land", tone: "#6fd8ff", ring: true, up: true, l: "Maná a tiempo en el turno 4", v: function (r) { return r.on_curve_by_turn[3]; } },
-    { id: "cmd", i: "crown", tone: "#f2c46b", ring: true, up: true, l: function () { return "Comandante en mesa en el turno " + state.cur.adj.cmd; }, v: function (r) { return r.cmdr_on_time; } },
-    { id: "colors", i: "prism", tone: "#b57bff", ring: true, up: true, l: "Todos tus colores en el turno 4", v: function (r) { return r.colors_by_t4; }, when: function (r) { return state.cur.colors && r.colors; } },
-    { id: "cturn", i: "hourglass", tone: "#f2c46b", up: false, abs: 1, l: "Turno promedio del comandante", v: function (r) { return r.cmdr_turn; } },
-    { id: "pace", i: "flame", tone: "#6fd8ff", up: true, abs: 1, l: "Presión en mesa, turnos 1 a 10", v: pace },
-    { id: "slow", i: "spell", tone: "#b57bff", ring: true, up: false, l: "Sin jugar hechizos en los turnos 1 a 4", v: function (r) { return r.no_spell_t1_t4; } },
-    { id: "stuck", i: "lock", tone: "#ff6b7a", ring: true, up: false, l: "Atascado con 2 tierras o menos en el turno 4", v: function (r) { return r.stuck_t4; } },
-    { id: "mull", i: "cycle", tone: "#a9b8cc", ring: true, up: false, l: "Partidas con mulligan", v: function (r) { return r.mull_any; } }
+    { id: "t4", i: "land", tone: "#6fd8ff", ring: true, up: true, l: L("Maná a tiempo en el turno 4"), v: function (r) { return r.on_curve_by_turn[3]; } },
+    { id: "cmd", i: "crown", tone: "#f2c46b", ring: true, up: true, l: function () { return L("Comandante en mesa en el turno ") + state.cur.adj.cmd; }, v: function (r) { return r.cmdr_on_time; } },
+    { id: "colors", i: "prism", tone: "#b57bff", ring: true, up: true, l: L("Todos tus colores en el turno 4"), v: function (r) { return r.colors_by_t4; }, when: function (r) { return state.cur.colors && r.colors; } },
+    { id: "cturn", i: "hourglass", tone: "#f2c46b", up: false, abs: 1, l: L("Turno promedio del comandante"), v: function (r) { return r.cmdr_turn; } },
+    { id: "pace", i: "flame", tone: "#6fd8ff", up: true, abs: 1, l: L("Presión en mesa, turnos 1 a 10"), v: pace },
+    { id: "slow", i: "spell", tone: "#b57bff", ring: true, up: false, l: L("Sin jugar hechizos en los turnos 1 a 4"), v: function (r) { return r.no_spell_t1_t4; } },
+    { id: "stuck", i: "lock", tone: "#ff6b7a", ring: true, up: false, l: L("Atascado con 2 tierras o menos en el turno 4"), v: function (r) { return r.stuck_t4; } },
+    { id: "mull", i: "cycle", tone: "#a9b8cc", ring: true, up: false, l: L("Partidas con mulligan"), v: function (r) { return r.mull_any; } }
   ];
   var C = 2 * Math.PI * 34;
   function renderKpis() {
@@ -462,7 +463,7 @@
       if (!R.changed) { dn.className = "d"; dn.textContent = ""; return; }
       var small = Math.abs(d) < (k.abs ? 0.05 : 0.002), better = (d > 0) === k.up;
       dn.className = "d" + (small ? "" : better ? " better" : " worse");
-      dn.textContent = small ? "igual que tu mazo" : (d > 0 ? "▲ " : "▼ ") + (k.abs ? num(Math.abs(d), 1) : num(Math.abs(d) * 100, 1) + " pts") + " · antes " + fmt(ov);
+      dn.textContent = small ? L("igual que tu mazo") : (d > 0 ? "▲ " : "▼ ") + (k.abs ? num(Math.abs(d), 1) : num(Math.abs(d) * 100, 1) + " pts") + L(" · antes ") + fmt(ov);
     });
   }
 
@@ -493,7 +494,7 @@
     svg += '</g><g class="axis">';
     [0, .25, .5, .75, 1].forEach(function (g) { svg += '<text x="' + (m.l - 8) + '" y="' + (y(g) + 4) + '" text-anchor="end">' + Math.round(g * 100) + "%</text>"; });
     for (var i = 0; i < n; i++) svg += '<text x="' + x(i) + '" y="' + (H - m.b + 18) + '" text-anchor="middle">' + (i + 1) + "</text>";
-    svg += '<text class="axis-title" x="' + (m.l + iw / 2) + '" y="' + (H - 2) + '" text-anchor="middle">Turno</text></g>';
+    svg += '<text class="axis-title" x="' + (m.l + iw / 2) + '" y="' + (H - 2) + L('" text-anchor="middle">Turno</text></g>');
     var ends = series.map(function (s) { return { s: s, y: y(s.values[n - 1]) }; }).sort(function (a, b) { return a.y - b.y; });
     for (i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
     series.forEach(function (s, k) {
@@ -516,7 +517,7 @@
       dots.innerHTML = series.map(function (s) {
         return '<circle cx="' + x(i) + '" cy="' + y(s.values[i]) + '" r="5.5" fill="' + s.color + '" stroke="#0d1524" stroke-width="2.5"/>';
       }).join("");
-      showTip("<b>Turno " + (i + 1) + "</b>" + series.map(function (s) {
+      showTip(L("<b>Turno ") + (i + 1) + "</b>" + series.map(function (s) {
         return '<div class="row"><i style="background:' + s.color + '"></i>' + esc(s.name) + "<span>" + pct(s.values[i], 1) + "</span></div>";
       }).join(""), ev.clientX, ev.clientY);
     }
@@ -536,17 +537,17 @@
   var COL_ORIG = "#c9932e", COL_ADJ = "#2c9fd0";
   function seriesFor(key) {
     var R = state.results;
-    var s = [{ name: "Tu mazo", color: COL_ORIG, values: R.orig[key].slice(0, TURNS_SHOWN) }];
-    if (R.changed) s.push({ name: "Ajustado", color: COL_ADJ, values: R.adj[key].slice(0, TURNS_SHOWN) });
+    var s = [{ name: L("Tu mazo"), color: COL_ORIG, values: R.orig[key].slice(0, TURNS_SHOWN) }];
+    if (R.changed) s.push({ name: L("Ajustado"), color: COL_ADJ, values: R.adj[key].slice(0, TURNS_SHOWN) });
     return s;
   }
   function renderCharts() {
-    [["on_curve_by_turn", "chartCurve", "legendCurve", "tableCurve", "Maná a tiempo por turno"],
-     ["cmdr_by_turn", "chartCmdr", "legendCmdr", "tableCmdr", "Comandante en mesa por turno"]].forEach(function (c) {
+    [["on_curve_by_turn", "chartCurve", "legendCurve", "tableCurve", L("Maná a tiempo por turno")],
+     ["cmdr_by_turn", "chartCmdr", "legendCmdr", "tableCmdr", L("Comandante en mesa por turno")]].forEach(function (c) {
       var s = seriesFor(c[0]);
       legend($(c[2]), s);
       lineChart($(c[1]), s, { label: c[4] });
-      table($(c[3]), ["Turno"].concat(s.map(function (x) { return x.name; })),
+      table($(c[3]), [L("Turno")].concat(s.map(function (x) { return x.name; })),
         s[0].values.map(function (_, i) { return [i + 1].concat(s.map(function (x) { return pct(x.values[i], 1); })); }));
     });
   }
@@ -568,13 +569,13 @@
     var W = 640, H = 270, m = { l: 44, r: 12, t: 26, b: 40 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
     var bw = iw / rows.length, gap = 4;
     var y = function (v) { return m.t + ih - (v - floor) / (top - floor) * ih; };
-    var svg = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Presión en mesa según cantidad de tierras"><defs>' +
+    var svg = '<svg viewBox="0 0 ' + W + " " + H + L('" role="img" aria-label="Presión en mesa según cantidad de tierras"><defs>') +
       '<linearGradient id="sbBest" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bff0ff"/><stop offset="1" stop-color="' + COL_ADJ + '"/></linearGradient></defs><g class="grid">';
     var step = Math.max(1, Math.ceil((top - floor) / 4)), g;
     for (g = floor; g <= top; g += step) svg += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(g) + '" y2="' + y(g) + '"/>';
     svg += '</g><g class="axis">';
     for (g = floor; g <= top; g += step) svg += '<text x="' + (m.l - 8) + '" y="' + (y(g) + 4) + '" text-anchor="end">' + g + "</text>";
-    svg += '<text class="axis-title" x="' + (m.l + iw / 2) + '" y="' + (H - 2) + '" text-anchor="middle">Tierras en el mazo</text></g>';
+    svg += '<text class="axis-title" x="' + (m.l + iw / 2) + '" y="' + (H - 2) + L('" text-anchor="middle">Tierras en el mazo</text></g>');
     rows.forEach(function (r, i) {
       var v = pace(r.r), x0 = m.l + i * bw + gap / 2, w = bw - gap, yy = y(v), h = m.t + ih - yy;
       var isBest = r.lands === br.best, inRange = r.lands >= br.lo && r.lands <= br.hi, isCur = r.lands === sw.current;
@@ -584,33 +585,33 @@
         "H" + (x0 + w - rad) + "Q" + (x0 + w) + " " + yy + " " + (x0 + w) + " " + (yy + rad) + "V" + (yy + h) + 'Z"/>';
       if (isCur) svg += '<rect x="' + (x0 - 1.5) + '" y="' + (yy - 1.5) + '" width="' + (w + 3) + '" height="' + (h + 1.5) + '" fill="none" stroke="#e6eef8" stroke-width="1.5" stroke-dasharray="4 3" rx="3"/>';
       svg += '<text x="' + (x0 + w / 2) + '" y="' + (H - m.b + 16) + '" text-anchor="middle" fill="' + (isCur ? "#e6eef8" : "#71819a") + '" font-family="Inter, sans-serif" font-size="11"' + (isCur ? ' font-weight="700"' : "") + ">" + r.lands + "</text>";
-      if (isBest) svg += '<text class="barlabel best" x="' + (x0 + w / 2) + '" y="' + (yy - 8) + '">★ Óptimo</text>';
-      else if (isCur) svg += '<text class="barlabel" x="' + (x0 + w / 2) + '" y="' + (yy - 8) + '">Actual</text>';
+      if (isBest) svg += '<text class="barlabel best" x="' + (x0 + w / 2) + '" y="' + (yy - 8) + L('">★ Óptimo</text>');
+      else if (isCur) svg += '<text class="barlabel" x="' + (x0 + w / 2) + '" y="' + (yy - 8) + L('">Actual</text>');
     });
     svg += "</svg>";
     box.innerHTML = svg;
     box.querySelectorAll(".bar").forEach(function (b) {
       function on(ev) {
         var r = rows[+b.dataset.i];
-        showTip("<b>" + r.lands + " tierras</b>" +
-          '<div class="row">Presión en mesa<span>' + num(pace(r.r), 2) + "</span></div>" +
-          '<div class="row">Maná a tiempo T4<span>' + pct(r.r.on_curve_by_turn[3], 1) + "</span></div>" +
-          '<div class="row">Comandante a tiempo<span>' + pct(r.r.cmdr_on_time, 1) + "</span></div>" +
-          '<div class="row">Sin hechizos T1–4<span>' + pct(r.r.no_spell_t1_t4, 1) + "</span></div>" +
-          '<div class="row">Mano vacía T8<span>' + pct(r.r.empty_t8, 1) + "</span></div>", ev.clientX, ev.clientY);
+        showTip("<b>" + r.lands + L(" tierras</b>") +
+          L('<div class="row">Presión en mesa<span>') + num(pace(r.r), 2) + "</span></div>" +
+          L('<div class="row">Maná a tiempo T4<span>') + pct(r.r.on_curve_by_turn[3], 1) + "</span></div>" +
+          L('<div class="row">Comandante a tiempo<span>') + pct(r.r.cmdr_on_time, 1) + "</span></div>" +
+          L('<div class="row">Sin hechizos T1–4<span>') + pct(r.r.no_spell_t1_t4, 1) + "</span></div>" +
+          L('<div class="row">Mano vacía T8<span>') + pct(r.r.empty_t8, 1) + "</span></div>", ev.clientX, ev.clientY);
       }
       b.addEventListener("pointermove", on); b.addEventListener("pointerdown", on); b.addEventListener("pointerleave", hideTip);
     });
-    table($("tableSweep"), ["Tierras", "Presión", "Maná T4", "Comandante", "Sin hechizos T1–4", "Mano vacía T8"],
+    table($("tableSweep"), [L("Tierras"), L("Presión"), L("Maná T4"), L("Comandante"), L("Sin hechizos T1–4"), L("Mano vacía T8")],
       rows.map(function (r) { return [r.lands + (r.lands === br.best ? " ★" : ""), num(pace(r.r), 2), pct(r.r.on_curve_by_turn[3], 1), pct(r.r.cmdr_on_time, 1), pct(r.r.no_spell_t1_t4, 1), pct(r.r.empty_t8, 1)]; }));
   }
 
   // ================================================================ tips
   var LEVEL = {
-    good: { tone: "#59d6a0", tag: "Bien" },
-    warn: { tone: "#f2b84b", tag: "Ojo" },
-    bad: { tone: "#ff6b7a", tag: "Clave" },
-    info: { tone: "#6fd8ff", tag: "Dato" }
+    good: { tone: "#59d6a0", tag: L("Bien") },
+    warn: { tone: "#f2b84b", tag: L("Ojo") },
+    bad: { tone: "#ff6b7a", tag: L("Clave") },
+    info: { tone: "#6fd8ff", tag: L("Dato") }
   };
   function renderTips() {
     var R = state.results; if (!R) return;
@@ -625,81 +626,81 @@
       var cur = state.sweep.rows.find(function (r) { return r.lands === adj.lands; });
       var best = state.sweep.rows.find(function (r) { return r.lands === br.best; });
       var gain = cur && best ? (pace(best.r) - pace(cur.r)) / pace(cur.r) * 100 : 0;
-      var range = br.lo === br.hi ? br.lo + " tierras" : "entre " + br.lo + " y " + br.hi + " tierras";
-      if (adj.lands < br.lo) add("bad", "land", "Te faltan tierras",
-        "Con tu curva (coste promedio " + avg + ") y este ramp y robo, tu mazo rinde mejor con <b>" + range + "</b>. Subiendo a " + br.best + " ganarías un <b>" + num(gain, 1) + "%</b> de presión en mesa y tendrías maná a tiempo en el turno 4 el <b>" + pct(best.r.on_curve_by_turn[3]) + "</b> de las veces.");
-      else if (adj.lands > br.hi) add("warn", "land", "Te sobran tierras",
-        "Para tu curva (coste promedio " + avg + ") el punto óptimo está " + range + ". Cambia <b>" + (adj.lands - br.hi) + "</b> " + plural(adj.lands - br.hi, "tierra", "tierras") + " por hechizos: con " + br.best + " ganas un <b>" + num(gain, 1) + "%</b> de presión en mesa.");
-      else add("good", "land", "Cantidad de tierras justa",
-        "Con " + adj.lands + " tierras estás en el rango óptimo para tu curva (" + range + "). Una o dos tierras más o menos casi no cambian el resultado." +
-        (an && (an.level === "high" || an.level === "max") && adj.lands < br.hi ? " Como tu mazo gasta mucho maná después de bajar sus cartas, te conviene el extremo alto: <b>" + br.hi + "</b>." : ""));
+      var range = br.lo === br.hi ? br.lo + L(" tierras") : L("entre ") + br.lo + L(" y ") + br.hi + L(" tierras");
+      if (adj.lands < br.lo) add("bad", "land", L("Te faltan tierras"),
+        L("Con tu curva (coste promedio ") + avg + L(") y este ramp y robo, tu mazo rinde mejor con <b>") + range + L("</b>. Subiendo a ") + br.best + L(" ganarías un <b>") + num(gain, 1) + L("%</b> de presión en mesa y tendrías maná a tiempo en el turno 4 el <b>") + pct(best.r.on_curve_by_turn[3]) + L("</b> de las veces."));
+      else if (adj.lands > br.hi) add("warn", "land", L("Te sobran tierras"),
+        L("Para tu curva (coste promedio ") + avg + L(") el punto óptimo está ") + range + L(". Cambia <b>") + (adj.lands - br.hi) + "</b> " + plural(adj.lands - br.hi, L("tierra"), L("tierras")) + L(" por hechizos: con ") + br.best + L(" ganas un <b>") + num(gain, 1) + L("%</b> de presión en mesa."));
+      else add("good", "land", L("Cantidad de tierras justa"),
+        L("Con ") + adj.lands + L(" tierras estás en el rango óptimo para tu curva (") + range + L("). Una o dos tierras más o menos casi no cambian el resultado.") +
+        (an && (an.level === "high" || an.level === "max") && adj.lands < br.hi ? L(" Como tu mazo gasta mucho maná después de bajar sus cartas, te conviene el extremo alto: <b>") + br.hi + "</b>." : ""));
       if (an && (an.level === "high" || an.level === "max") && adj.lands < br.lo)
-        tips[tips.length - 1].text += " Además tu mazo tiene necesidad de maná <b>" + an.levelName.toLowerCase() + "</b>: el gráfico no cuenta el maná que gastas en habilidades, así que apunta a " + br.hi + ".";
+        tips[tips.length - 1].text += L(" Además tu mazo tiene necesidad de maná <b>") + an.levelName.toLowerCase() + L("</b>: el gráfico no cuenta el maná que gastas en habilidades, así que apunta a ") + br.hi + ".";
     }
 
     // --- mana on curve
     var t4 = a.on_curve_by_turn[3];
-    if (t4 < 0.8) add("bad", "alert", "Maná inestable", "Solo el <b>" + pct(t4) + "</b> de las partidas tiene 4 de maná en el turno 4. Más tierras o ramp barato (rocas de 2, Rampant Growth) lo suben rápido.");
-    else if (t4 < 0.9) add("warn", "alert", "Maná algo justo", "Tienes 4 de maná en el turno 4 el <b>" + pct(t4) + "</b> de las veces. Los mazos afinados suelen pasar el 90%.");
-    else add("good", "check", "Buena base de maná", "Llegas a 4 de maná en el turno 4 el <b>" + pct(t4) + "</b> de las veces.");
+    if (t4 < 0.8) add("bad", "alert", L("Maná inestable"), L("Solo el <b>") + pct(t4) + L("</b> de las partidas tiene 4 de maná en el turno 4. Más tierras o ramp barato (rocas de 2, Rampant Growth) lo suben rápido."));
+    else if (t4 < 0.9) add("warn", "alert", L("Maná algo justo"), L("Tienes 4 de maná en el turno 4 el <b>") + pct(t4) + L("</b> de las veces. Los mazos afinados suelen pasar el 90%."));
+    else add("good", "check", L("Buena base de maná"), L("Llegas a 4 de maná en el turno 4 el <b>") + pct(t4) + L("</b> de las veces."));
 
     // --- the curve itself
     var cheap = s.cheap || 0, topEnd = s.top || 0, dead6 = a.dead_t6 || 0, slow = a.no_spell_t1_t4;
-    if (slow > 0.25) add("warn", "spell", "Arranque lento",
-      "En el <b>" + pct(slow) + "</b> de las partidas no lanzas ningún hechizo (sin contar ramp ni robo) en los turnos 1 a 4. Tienes " + cheap + " cartas de coste 2 o menos: subir a 15 o más, o bajar el coste promedio (" + avg + "), te da jugadas tempranas.");
-    if (topEnd >= 10 || dead6 >= 1.2) add(dead6 >= 1.2 ? "warn" : "info", "crown", "Curva pesada",
-      "Tienes <b>" + topEnd + "</b> cartas de coste 6 o más. En el turno 6 tienes en promedio <b>" + num(dead6, 1) + "</b> " + plural(Math.round(dead6), "carta", "cartas") + " en la mano que todavía no puedes pagar. Más ramp o cortar algo del tope de la curva lo alivia.");
-    if (slow <= 0.25 && topEnd < 10 && dead6 < 1.2) add("good", "chart", "Curva equilibrada",
-      "Coste promedio " + avg + ", " + cheap + " cartas de coste 2 o menos y " + topEnd + " de 6 o más. Casi siempre tienes algo que jugar temprano y pocas cartas atascadas en la mano.");
-    if (s.avg >= 3.6 && adj.lands < 37 && adj.ramp < 12) add("info", "spell", "Curva alta, pocas fuentes",
-      "Con un coste promedio de <b>" + avg + "</b>, 37 o más tierras o 12 o más piezas de ramp suelen rendir mejor. Mira el gráfico de tierras para tu caso exacto.");
+    if (slow > 0.25) add("warn", "spell", L("Arranque lento"),
+      L("En el <b>") + pct(slow) + L("</b> de las partidas no lanzas ningún hechizo (sin contar ramp ni robo) en los turnos 1 a 4. Tienes ") + cheap + L(" cartas de coste 2 o menos: subir a 15 o más, o bajar el coste promedio (") + avg + L("), te da jugadas tempranas."));
+    if (topEnd >= 10 || dead6 >= 1.2) add(dead6 >= 1.2 ? "warn" : "info", "crown", L("Curva pesada"),
+      L("Tienes <b>") + topEnd + L("</b> cartas de coste 6 o más. En el turno 6 tienes en promedio <b>") + num(dead6, 1) + "</b> " + plural(Math.round(dead6), L("carta"), L("cartas")) + L(" en la mano que todavía no puedes pagar. Más ramp o cortar algo del tope de la curva lo alivia."));
+    if (slow <= 0.25 && topEnd < 10 && dead6 < 1.2) add("good", "chart", L("Curva equilibrada"),
+      L("Coste promedio ") + avg + ", " + cheap + L(" cartas de coste 2 o menos y ") + topEnd + L(" de 6 o más. Casi siempre tienes algo que jugar temprano y pocas cartas atascadas en la mano."));
+    if (s.avg >= 3.6 && adj.lands < 37 && adj.ramp < 12) add("info", "spell", L("Curva alta, pocas fuentes"),
+      L("Con un coste promedio de <b>") + avg + L("</b>, 37 o más tierras o 12 o más piezas de ramp suelen rendir mejor. Mira el gráfico de tierras para tu caso exacto."));
 
     // --- ramp, judged against what the deck's plan needs
     if (an) smartTips(an, adj, a, add);
     else {
-      if (adj.ramp < 8) add("warn", "ramp", "Poco ramp", "Tienes " + adj.ramp + " cartas de ramp. La mayoría de los mazos de Commander juega entre 10 y 12. Sube el control de Ramp para ver cuánto adelanta a tu comandante.");
-      if (adj.cmd >= 5 && adj.ramp < 10) add("info", "crown", "Comandante caro", "Tu comandante cuesta " + adj.cmd + " y baja en promedio el turno <b>" + num(a.cmdr_turn, 1) + "</b>. Con un comandante de " + adj.cmd + " o más, 10 o más piezas de ramp suelen valer la pena.");
+      if (adj.ramp < 8) add("warn", "ramp", L("Poco ramp"), L("Tienes ") + adj.ramp + L(" cartas de ramp. La mayoría de los mazos de Commander juega entre 10 y 12. Sube el control de Ramp para ver cuánto adelanta a tu comandante."));
+      if (adj.cmd >= 5 && adj.ramp < 10) add("info", "crown", L("Comandante caro"), L("Tu comandante cuesta ") + adj.cmd + L(" y baja en promedio el turno <b>") + num(a.cmdr_turn, 1) + L("</b>. Con un comandante de ") + adj.cmd + L(" o más, 10 o más piezas de ramp suelen valer la pena."));
     }
 
     // --- card draw and wheels
     var wheels = (R.opts.drawMix && R.opts.drawMix.wheel) || 0;
     if (wheels && R.noWheel) {
       var nw = R.noWheel, dp = (pace(a) - pace(nw)) / pace(nw) * 100;
-      add(dp >= 0 ? "good" : "info", "wheel", "Tus wheels",
-        "Tienes <b>" + wheels + "</b> " + plural(wheels, "wheel", "wheels") + ". El oráculo lanza en promedio <b>" + num(a.wheels, 2) + "</b> por partida, y tu mano vacía al final del turno 8 baja de " + pct(nw.empty_t8) + " a <b>" + pct(a.empty_t8) + "</b>. Comparado con jugarlos como hechizos normales, tu presión en mesa " + (dp >= 0 ? "sube" : "baja") + " un <b>" + num(Math.abs(dp), 1) + "%</b>." +
-        (a.wheels < 0.3 ? " Se lanzan poco porque tu mano rara vez se vacía: rinden más en mazos que juegan rápido sus cartas." : ""));
+      add(dp >= 0 ? "good" : "info", "wheel", L("Tus wheels"),
+        L("Tienes <b>") + wheels + "</b> " + plural(wheels, "wheel", "wheels") + L(". El oráculo lanza en promedio <b>") + num(a.wheels, 2) + L("</b> por partida, y tu mano vacía al final del turno 8 baja de ") + pct(nw.empty_t8) + " a <b>" + pct(a.empty_t8) + L("</b>. Comparado con jugarlos como hechizos normales, tu presión en mesa ") + (dp >= 0 ? L("sube") : L("baja")) + L(" un <b>") + num(Math.abs(dp), 1) + "%</b>." +
+        (a.wheels < 0.3 ? L(" Se lanzan poco porque tu mano rara vez se vacía: rinden más en mazos que juegan rápido sus cartas.") : ""));
     }
-    if (adj.draw < 8) add("warn", "draw", "Poco robo de cartas", "Tienes " + adj.draw + " fuentes de robo y te quedas con la mano vacía al final del turno 8 el <b>" + pct(a.empty_t8) + "</b> de las veces. Lo recomendado son 10 a 12 cartas que roben más de una." + (wheels ? "" : " Un wheel (Wheel of Fortune, Windfall) también recarga la mano de golpe."));
-    else if (a.empty_t8 > 0.3) add("warn", "hand", "Te quedas sin cartas", "Al final del turno 8 tienes la mano vacía el <b>" + pct(a.empty_t8) + "</b> de las veces. Más robo" + (wheels ? ", otro wheel" : ", un wheel") + " o una curva más baja ayudan.");
+    if (adj.draw < 8) add("warn", "draw", L("Poco robo de cartas"), L("Tienes ") + adj.draw + L(" fuentes de robo y te quedas con la mano vacía al final del turno 8 el <b>") + pct(a.empty_t8) + L("</b> de las veces. Lo recomendado son 10 a 12 cartas que roben más de una.") + (wheels ? "" : L(" Un wheel (Wheel of Fortune, Windfall) también recarga la mano de golpe.")));
+    else if (a.empty_t8 > 0.3) add("warn", "hand", L("Te quedas sin cartas"), L("Al final del turno 8 tienes la mano vacía el <b>") + pct(a.empty_t8) + L("</b> de las veces. Más robo") + (wheels ? L(", otro wheel") : L(", un wheel")) + L(" o una curva más baja ayudan."));
 
     // --- tapped lands, colors, mulligans
     if (R.noTapped && adj.tapped >= 3) {
       var nt = R.noTapped, d3 = nt.on_curve_by_turn[2] - a.on_curve_by_turn[2];
-      add(adj.tapped >= 8 ? "warn" : "info", "tapped", "Tierras que entran giradas",
-        "Tus <b>" + adj.tapped + "</b> tierras giradas te cuestan <b>" + num(d3 * 100, 1) + " puntos</b> de maná a tiempo en el turno 3, comparado con que todas entraran listas.");
+      add(adj.tapped >= 8 ? "warn" : "info", "tapped", L("Tierras que entran giradas"),
+        L("Tus <b>") + adj.tapped + L("</b> tierras giradas te cuestan <b>") + num(d3 * 100, 1) + L(" puntos</b> de maná a tiempo en el turno 3, comparado con que todas entraran listas."));
     }
     if (state.cur.colors && a.colors) {
       var c4 = a.colors_by_t4;
-      if (c4 < 0.85) add("warn", "prism", "Colores", "Tienes todos tus colores en el turno 4 solo el <b>" + pct(c4) + "</b> de las veces. Tienes " + (s.allColorLands || 0) + " tierras que dan todos tus colores: más de esas, o ramp que busque tierras, lo arreglan.");
-      else add("good", "prism", "Colores", "Tienes todos tus colores en el turno 4 el <b>" + pct(c4) + "</b> de las veces.");
+      if (c4 < 0.85) add("warn", "prism", L("Colores"), L("Tienes todos tus colores en el turno 4 solo el <b>") + pct(c4) + L("</b> de las veces. Tienes ") + (s.allColorLands || 0) + L(" tierras que dan todos tus colores: más de esas, o ramp que busque tierras, lo arreglan."));
+      else add("good", "prism", L("Colores"), L("Tienes todos tus colores en el turno 4 el <b>") + pct(c4) + L("</b> de las veces."));
     } else if (s.colors && s.colors.length >= 3 && !state.cur.generic) {
-      add("info", "prism", "Mazo de " + s.colors.length + " colores", "Activa <b>Simular colores</b> para ver qué tan seguido tienes todos tus colores a tiempo.");
+      add("info", "prism", L("Mazo de ") + s.colors.length + L(" colores"), L("Activa <b>Simular colores</b> para ver qué tan seguido tienes todos tus colores a tiempo."));
     }
-    if (a.mull_any > 0.4) add("info", "cycle", "Muchos mulligans", "Haces mulligan en el <b>" + pct(a.mull_any) + "</b> de las partidas (el primero es gratis). Suele indicar pocas tierras o poco ramp barato.");
+    if (a.mull_any > 0.4) add("info", "cycle", L("Muchos mulligans"), L("Haces mulligan en el <b>") + pct(a.mull_any) + L("</b> de las partidas (el primero es gratis). Suele indicar pocas tierras o poco ramp barato."));
 
     if (R.changed) {
       var dd = (pace(a) - pace(o)) / pace(o) * 100;
-      add(dd >= 0 ? "good" : "warn", "sliders", "Tu ajuste vs tu mazo",
-        "Con los cambios tu presión en mesa " + (dd >= 0 ? "sube" : "baja") + " un <b>" + num(Math.abs(dd), 1) + "%</b>, tienes maná a tiempo en el turno 4 el <b>" + pct(a.on_curve_by_turn[3]) + "</b> de las veces (antes " + pct(o.on_curve_by_turn[3]) + ") y tu comandante baja en el turno <b>" + num(a.cmdr_turn, 1) + "</b> en vez de " + num(o.cmdr_turn, 1) + ".");
+      add(dd >= 0 ? "good" : "warn", "sliders", L("Tu ajuste vs tu mazo"),
+        L("Con los cambios tu presión en mesa ") + (dd >= 0 ? L("sube") : L("baja")) + L(" un <b>") + num(Math.abs(dd), 1) + L("%</b>, tienes maná a tiempo en el turno 4 el <b>") + pct(a.on_curve_by_turn[3]) + L("</b> de las veces (antes ") + pct(o.on_curve_by_turn[3]) + L(") y tu comandante baja en el turno <b>") + num(a.cmdr_turn, 1) + L("</b> en vez de ") + num(o.cmdr_turn, 1) + ".");
     }
     var order = { bad: 0, warn: 1, info: 2, good: 3 };
     tips.sort(function (x, y) { return order[x.level] - order[y.level]; });
     renderReading(an);
     renderDeckAdvice(an);
     $("tips").innerHTML = tips.map(function (t, i) {
-      var L = LEVEL[t.level];
-      return '<li style="--tone:' + L.tone + ";--d:" + i + '"><span class="tic">' + icon(t.ic) + '</span><div><span class="tt">' + t.title +
-        '<span class="tag">' + L.tag + "</span></span><p>" + t.text + "</p></div></li>";
+      var LV = LEVEL[t.level];
+      return '<li style="--tone:' + LV.tone + ";--d:" + i + '"><span class="tic">' + icon(t.ic) + '</span><div><span class="tt">' + t.title +
+        '<span class="tag">' + LV.tag + "</span></span><p>" + t.text + "</p></div></li>";
     }).join("");
   }
 
@@ -721,35 +722,35 @@
   }
   function rampRec(an) { return Math.max(0, an.ramp.target - Math.round(an.ramp.hiddenN * 0.5)); }
   var THEME_RAMP = {
-    landfall: "Para landfall, el mejor ramp pone tierras en juego o te deja jugar tierras extra: cada una dispara tus efectos.",
-    spells: "En un mazo de hechizos rinden los reductores de coste y el ramp barato que también es instantáneo o conjuro.",
-    artifacts: "Las rocas de maná también cuentan como artefactos para tu tema.",
-    enchant: "Las auras de tierra (Wild Growth, Utopia Sprawl) dan maná y cuentan como encantamientos.",
-    voltron: "Busca ramp de coste 1 y 2 para bajar a tu comandante en el turno 3 y tener maná para equiparlo.",
-    tokens: "Los tesoros son fichas: dan maná y alimentan tu plan.",
-    dice: "Los tesoros dan maná y además suman dados extra a tu comandante.",
-    sacrifice: "El ramp que se sacrifica (Sakura-Tribe Elder, tesoros) también alimenta tus efectos de sacrificio.",
-    blink: "Las criaturas que buscan tierras al entrar (Wood Elves, Solemn Simulacrum) se repiten con cada parpadeo.",
-    bigmana: "Tu mazo quiere mucho maná: combina ramp barato al inicio con piezas que dupliquen maná para cerrar.",
-    gotall: "Ramp barato para activar tu motor en el turno 3 o 4 y guardar maná para proteger tu amenaza.",
-    tribal: "Los reductores tribales (Herald's Horn, Urza's Incubator) bajan el coste de todo tu mazo."
+    landfall: L("Para landfall, el mejor ramp pone tierras en juego o te deja jugar tierras extra: cada una dispara tus efectos."),
+    spells: L("En un mazo de hechizos rinden los reductores de coste y el ramp barato que también es instantáneo o conjuro."),
+    artifacts: L("Las rocas de maná también cuentan como artefactos para tu tema."),
+    enchant: L("Las auras de tierra (Wild Growth, Utopia Sprawl) dan maná y cuentan como encantamientos."),
+    voltron: L("Busca ramp de coste 1 y 2 para bajar a tu comandante en el turno 3 y tener maná para equiparlo."),
+    tokens: L("Los tesoros son fichas: dan maná y alimentan tu plan."),
+    dice: L("Los tesoros dan maná y además suman dados extra a tu comandante."),
+    sacrifice: L("El ramp que se sacrifica (Sakura-Tribe Elder, tesoros) también alimenta tus efectos de sacrificio."),
+    blink: L("Las criaturas que buscan tierras al entrar (Wood Elves, Solemn Simulacrum) se repiten con cada parpadeo."),
+    bigmana: L("Tu mazo quiere mucho maná: combina ramp barato al inicio con piezas que dupliquen maná para cerrar."),
+    gotall: L("Ramp barato para activar tu motor en el turno 3 o 4 y guardar maná para proteger tu amenaza."),
+    tribal: L("Los reductores tribales (Herald's Horn, Urza's Incubator) bajan el coste de todo tu mazo.")
   };
   function smartTips(an, adj, a, add) {
     var hiddenEff = Math.round(an.ramp.hiddenN * 0.5);
     var eff = adj.ramp + hiddenEff, T = an.ramp.target;
-    var planBit = an.themes.length ? "Tu plan (" + an.themeNames.join(" + ") + ")" : "Tu mazo";
-    var hid = an.ramp.hidden.length ? " Además cuento <b>" + an.ramp.hiddenN + "</b> " + plural(an.ramp.hiddenN, "carta", "cartas") + " que también dan maná (" + an.ramp.hidden.slice(0, 3).join(", ") + (an.ramp.hiddenN > 3 ? "…" : "") + "), que valen como media pieza cada una." : "";
-    var base = planBit + ", con coste promedio <b>" + num(base0().avg, 2) + "</b> y necesidad de maná <b>" + an.levelName.toLowerCase() + "</b>, pide unas <b>" + T + "</b> piezas de ramp. Tienes <b>" + adj.ramp + "</b>." + hid;
-    if (eff < T - 2) add("bad", "ramp", "Te falta ramp para tu plan", base + " Sube el control de Ramp a " + rampRec(an) + " o prueba la recomendación de arriba.");
-    else if (eff < T) add("warn", "ramp", "Ramp algo justo", base + " Una o dos piezas más te acercan a lo ideal.");
-    else if (eff > T + 3 && an.level === "low") add("info", "ramp", "Ramp de sobra", base + " Tu mazo es barato y casi no gasta maná extra: podrías cambiar " + (eff - T - 1) + " piezas de ramp por robo o interacción.");
-    else add("good", "ramp", "Ramp a la medida de tu plan", base);
-    if (adj.cmd >= 5 && eff < T) add("info", "crown", "Comandante caro", "Tu comandante cuesta " + adj.cmd + " y baja en promedio el turno <b>" + num(a.cmdr_turn, 1) + "</b>. Cada pieza de ramp de coste 1 o 2 lo adelanta.");
+    var planBit = an.themes.length ? L("Tu plan (") + an.themeNames.join(" + ") + ")" : L("Tu mazo");
+    var hid = an.ramp.hidden.length ? L(" Además cuento <b>") + an.ramp.hiddenN + "</b> " + plural(an.ramp.hiddenN, L("carta"), L("cartas")) + L(" que también dan maná (") + an.ramp.hidden.slice(0, 3).join(", ") + (an.ramp.hiddenN > 3 ? "…" : "") + L("), que valen como media pieza cada una.") : "";
+    var base = planBit + L(", con coste promedio <b>") + num(base0().avg, 2) + L("</b> y necesidad de maná <b>") + an.levelName.toLowerCase() + L("</b>, pide unas <b>") + T + L("</b> piezas de ramp. Tienes <b>") + adj.ramp + "</b>." + hid;
+    if (eff < T - 2) add("bad", "ramp", L("Te falta ramp para tu plan"), base + L(" Sube el control de Ramp a ") + rampRec(an) + L(" o prueba la recomendación de arriba."));
+    else if (eff < T) add("warn", "ramp", L("Ramp algo justo"), base + L(" Una o dos piezas más te acercan a lo ideal."));
+    else if (eff > T + 3 && an.level === "low") add("info", "ramp", L("Ramp de sobra"), base + L(" Tu mazo es barato y casi no gasta maná extra: podrías cambiar ") + (eff - T - 1) + L(" piezas de ramp por robo o interacción."));
+    else add("good", "ramp", L("Ramp a la medida de tu plan"), base);
+    if (adj.cmd >= 5 && eff < T) add("info", "crown", L("Comandante caro"), L("Tu comandante cuesta ") + adj.cmd + L(" y baja en promedio el turno <b>") + num(a.cmdr_turn, 1) + L("</b>. Cada pieza de ramp de coste 1 o 2 lo adelanta."));
     if (an.keyMana.length && (an.level === "high" || an.level === "max"))
-      add("info", "flame", "Cartas que piden maná",
-        "Estas cartas rinden más mientras más maná tengas: <b>" + an.keyMana.map(esc).join(", ") + "</b>. " +
-        (an.cmdSink ? "Tu comandante gasta maná cada turno, así que el maná sobrante nunca se pierde. " : "") +
-        "Por eso conviene ir al extremo alto de tierras y ramp.");
+      add("info", "flame", L("Cartas que piden maná"),
+        L("Estas cartas rinden más mientras más maná tengas: <b>") + an.keyMana.map(esc).join(", ") + "</b>. " +
+        (an.cmdSink ? L("Tu comandante gasta maná cada turno, así que el maná sobrante nunca se pierde. ") : "") +
+        L("Por eso conviene ir al extremo alto de tierras y ramp."));
   }
   function base0() { return base(); }
   function renderReading(an) {
@@ -757,7 +758,7 @@
     if (!box) return;
     if (!an) {
       var needs = state.cur && !state.cur.generic && state.cur.model.cards.length;
-      box.innerHTML = needs ? '<p class="hint">Estoy leyendo las cartas de tu mazo para el análisis completo…</p>' : "";
+      box.innerHTML = needs ? L('<p class="hint">Estoy leyendo las cartas de tu mazo para el análisis completo…</p>') : "";
       return;
     }
     var adj = state.cur.adj, lr = landRec(an), rr = rampRec(an);
@@ -768,21 +769,21 @@
     }
     var lands = adj.lands, effR = adj.ramp + Math.round(an.ramp.hiddenN * 0.5);
     var html =
-      '<div class="rd-head"><span class="rd-k">Lectura del mazo</span><div class="chips">' + chips + "</div></div>" +
-      '<p class="rd-plan">Tu mazo busca <b>' + esc(an.plan) + "</b>.</p>" +
-      '<div class="meter" style="--tone:' + tone + ";--v:" + an.hunger + '%"><div class="mt"><span>Necesidad de maná</span><b>' + an.levelName + '</b></div><div class="bar"><i></i></div>' +
+      L('<div class="rd-head"><span class="rd-k">Lectura del mazo</span><div class="chips">') + chips + "</div></div>" +
+      L('<p class="rd-plan">Tu mazo busca <b>') + esc(an.plan) + "</b>.</p>" +
+      '<div class="meter" style="--tone:' + tone + ";--v:" + an.hunger + L('%"><div class="mt"><span>Necesidad de maná</span><b>') + an.levelName + '</b></div><div class="bar"><i></i></div>' +
       (an.why.length ? '<p class="why">' + an.why.map(esc).join(" · ") + "</p>" : "") + "</div>" +
       '<div class="tgts">' +
-        cell("Tierras", lands, lr == null ? "…" : lr, lr != null && Math.abs(lands - lr) <= 1) +
+        cell(L("Tierras"), lands, lr == null ? "…" : lr, lr != null && Math.abs(lands - lr) <= 1) +
         cell("Ramp", adj.ramp + (an.ramp.hiddenN ? '<small>+' + an.ramp.hiddenN + "</small>" : ""), an.ramp.target, effR >= an.ramp.target - 1) +
-        cell("Robo", adj.draw, "10-12", adj.draw >= 10) +
-        cell("Interacción", an.interaction, "~10", an.interaction >= 8) +
+        cell(L("Robo"), adj.draw, "10-12", adj.draw >= 10) +
+        cell(L("Interacción"), an.interaction, "~10", an.interaction >= 8) +
       "</div>" +
-      (lr != null && (lr !== adj.lands || rr > adj.ramp) ? '<button class="btn ghost" id="applyRec">' + icon("sparkle") + "Probar " + lr + " tierras y " + Math.max(rr, adj.ramp) + " de ramp</button>" : "") +
-      (an.sugg.length ? '<div class="sugg"><span class="rd-k">Ramp que encaja con tu mazo</span>' +
+      (lr != null && (lr !== adj.lands || rr > adj.ramp) ? '<button class="btn ghost" id="applyRec">' + icon("sparkle") + L("Probar ") + lr + L(" tierras y ") + Math.max(rr, adj.ramp) + L(" de ramp</button>") : "") +
+      (an.sugg.length ? L('<div class="sugg"><span class="rd-k">Ramp que encaja con tu mazo</span>') +
         (an.themes[0] && THEME_RAMP[an.themes[0]] ? '<p class="hint">' + THEME_RAMP[an.themes[0]] + "</p>" : "") +
         '<ul>' + an.sugg.map(function (g) {
-          return '<li><a href="https://scryfall.com/search?q=' + encodeURIComponent('!"' + g.name + '"') + '" target="_blank" rel="noopener"><b>' + esc(g.name) + '</b><span>MV ' + g.mv + " · " + esc(g.kind) + (g.fit.length ? " · encaja con " + esc(g.fit.join(" y ")) : "") + "</span></a></li>";
+          return '<li><a href="https://scryfall.com/search?q=' + encodeURIComponent('!"' + g.name + '"') + '" target="_blank" rel="noopener"><b>' + esc(g.name) + '</b><span>MV ' + g.mv + " · " + esc(g.kind) + (g.fit.length ? L(" · encaja con ") + esc(g.fit.join(L(" y "))) : "") + "</span></a></li>";
         }).join("") + "</ul></div>" : "");
     box.innerHTML = html;
     var ap = $("applyRec");
@@ -859,11 +860,11 @@
   function renderDeckAdvice(an) {
     var ul = $("deckTips"), sec = $("secDeck");
     if (!ul) return;
-    if (!an) { sec.classList.toggle("hidden", !!(state.cur && state.cur.generic)); ul.innerHTML = state.cur && state.cur.generic ? "" : '<li class="loading"><p>Leyendo tu mazo…</p></li>'; return; }
+    if (!an) { sec.classList.toggle("hidden", !!(state.cur && state.cur.generic)); ul.innerHTML = state.cur && state.cur.generic ? "" : L('<li class="loading"><p>Leyendo tu mazo…</p></li>'); return; }
     sec.classList.remove("hidden");
     var m = state.cur.model, key = edhKey(m), got = edhLoad(key);
     if (!got) {
-      ul.innerHTML = '<li class="loading"><p>Comparando tu mazo con los de EDHREC…</p></li>';
+      ul.innerHTML = L('<li class="loading"><p>Comparando tu mazo con los de EDHREC…</p></li>');
       edhGet(m, function () { if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
       return;
     }
@@ -871,16 +872,16 @@
     var prim = primerBlock(m);
     var img = {};
     m.cards.forEach(function (x) { img[x.name] = x.img; });
-    var html = prim + (got.failed ? '<li style="--tone:#a9b8cc;--d:0"><span class="tic">' + icon("info") + '</span><div><span class="tt">Sin datos de EDHREC</span><p>No pude consultar EDHREC (¿sin conexión?). Te muestro solo lo que sale de tu lista.</p></div></li>' : "");
+    var html = prim + (got.failed ? '<li style="--tone:#a9b8cc;--d:0"><span class="tic">' + icon("info") + L('</span><div><span class="tt">Sin datos de EDHREC</span><p>No pude consultar EDHREC (¿sin conexión?). Te muestro solo lo que sale de tu lista.</p></div></li>') : "");
     html += tips.map(function (t, i) {
-      var L = LEVEL[t.level];
+      var LV = LEVEL[t.level];
       var extra = "";
       if (t.swaps) extra = '<div class="swaps">' + t.swaps.map(function (w) {
-        return '<div class="swap">' + cardLink(w.out, img[w.out], w.outNote) + '<span class="arrow" aria-label="cambiar por">' + icon("cycle") + "</span>" + cardLink(w.inn, w.img, w.inNote + (w.role ? " · " + w.role : "")) + "</div>";
+        return '<div class="swap">' + cardLink(w.out, img[w.out], w.outNote) + '<span class="arrow" aria-label="' + L("cambiar por") + '">' + icon("cycle") + "</span>" + cardLink(w.inn, w.img, w.inNote + (w.role ? " · " + w.role : "")) + "</div>";
       }).join("") + "</div>";
       if (t.cards && t.cards.length) extra += '<div class="cchips">' + t.cards.map(function (c) { return cardLink(c.name, c.img, c.note); }).join("") + "</div>";
-      return '<li style="--tone:' + L.tone + ";--d:" + i + '"><span class="tic">' + icon(t.ic) + '</span><div><span class="tt">' + esc(t.title) +
-        '<span class="tag">' + L.tag + "</span></span><p>" + t.text + "</p>" + extra + "</div></li>";
+      return '<li style="--tone:' + LV.tone + ";--d:" + i + '"><span class="tic">' + icon(t.ic) + '</span><div><span class="tt">' + esc(t.title) +
+        '<span class="tag">' + LV.tag + "</span></span><p>" + t.text + "</p>" + extra + "</div></li>";
     }).join("");
     ul.innerHTML = html;
     var pc = $("proxyConnect");
@@ -905,9 +906,9 @@
     var c = (m.commanderCards || [])[0];
     if (!c) return "";
     var px = proxyUrl();
-    var head = '<li class="primer" style="--tone:#6fd8ff;--d:0"><span class="tic">' + icon("book") + '</span><div><span class="tt">Primers y mazos parecidos<span class="tag">Dato</span></span>';
-    if (!px) return head + '<p>Para leer primers de Archidekt la app necesita su intermediario. Pega aquí su dirección (termina en <i>workers.dev</i>):</p>' +
-      '<div class="pxrow"><input id="proxyInput" type="url" inputmode="url" placeholder="https://grimorio-primers.….workers.dev"><button class="btn ghost" id="proxyConnect">Conectar</button></div></div></li>';
+    var head = '<li class="primer" style="--tone:#6fd8ff;--d:0"><span class="tic">' + icon("book") + L('</span><div><span class="tt">Primers y mazos parecidos<span class="tag">Dato</span></span>');
+    if (!px) return head + L('<p>Para leer primers de Archidekt la app necesita su intermediario. Pega aquí su dirección (termina en <i>workers.dev</i>):</p>') +
+      L('<div class="pxrow"><input id="proxyInput" type="url" inputmode="url" placeholder="https://grimorio-primers.….workers.dev"><button class="btn ghost" id="proxyConnect">Conectar</button></div></div></li>');
     var key = c.name, got = prMem[key];
     if (!got) try { var o = JSON.parse(localStorage.getItem("grimorio.pr1." + key)); if (o && Date.now() - o.at < PR_TTL) got = prMem[key] = o; } catch (e) { /* ignore */ }
     if (!got) {
@@ -919,33 +920,33 @@
         }, function (e) { prMem[key] = { at: Date.now(), decks: [], error: e.message }; })
           .then(function () { prBusy[key] = false; if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
       }
-      return head + '<p class="loadingp">Leyendo primers y mazos de ' + esc(c.name.split(",")[0]) + ' en Archidekt…</p></div></li>';
+      return head + L('<p class="loadingp">Leyendo primers y mazos de ') + esc(c.name.split(",")[0]) + L(' en Archidekt…</p></div></li>');
     }
-    if (got.error) return head + "<p>No pude leer Archidekt (" + esc(got.error) + "). Revisa que la dirección del intermediario esté bien.</p></div></li>";
+    if (got.error) return head + L("<p>No pude leer Archidekt (") + esc(got.error) + L("). Revisa que la dirección del intermediario esté bien.</p></div></li>");
     var P = A.primerInsights(m, got);
-    if (!P) return head + "<p>No encontré mazos públicos de tu comandante en Archidekt.</p></div></li>";
-    var h = head + "<p>Leí <b>" + P.decksRead + "</b> mazos públicos de tu comandante en Archidekt y los comparé con tu lista.</p>";
-    if (P.plan) h += '<div class="quote"><span class="rd-k">Plan según el primer de <a href="' + esc(P.plan.url) + '" target="_blank" rel="noopener">' + esc(P.plan.deck) + "</a> (" + Math.round(P.plan.overlap * 100) + '% de cartas en común, en inglés)</span><p>' + esc(P.plan.text) + "</p></div>";
+    if (!P) return head + L("<p>No encontré mazos públicos de tu comandante en Archidekt.</p></div></li>");
+    var h = head + L("<p>Leí <b>") + P.decksRead + L("</b> mazos públicos de tu comandante en Archidekt y los comparé con tu lista.</p>");
+    if (P.plan) h += L('<div class="quote"><span class="rd-k">Plan según el primer de <a href="') + esc(P.plan.url) + '" target="_blank" rel="noopener">' + esc(P.plan.deck) + "</a> (" + Math.round(P.plan.overlap * 100) + L('% de cartas en común, en inglés)</span><p>') + esc(P.plan.text) + "</p></div>";
     h += '<div class="simlist">' + P.similar.map(function (d) {
-      return '<a href="' + esc(d.url) + '" target="_blank" rel="noopener"><b>' + esc(d.name) + "</b><span>" + d.shared + " cartas en común · " + Math.round(d.overlap * 100) + "% · " + d.views.toLocaleString("es-CL") + " visitas" + (d.primer ? " · con primer" : "") + "</span></a>";
+      return '<a href="' + esc(d.url) + '" target="_blank" rel="noopener"><b>' + esc(d.name) + "</b><span>" + d.shared + L(" cartas en común · ") + Math.round(d.overlap * 100) + "% · " + d.views.toLocaleString(L("es-CL")) + L(" visitas") + (d.primer ? L(" · con primer") : "") + "</span></a>";
     }).join("") + "</div>";
-    if (P.wins.length) h += '<p class="sub">Otros jugadores marcan como cartas para ganar:</p><div class="cchips">' + P.wins.map(function (w) { return cardLink(w.name, imgOf(m, w.name), "«" + w.cat + "»"); }).join("") + "</div>";
-    if (P.mentioned.length) h += '<p class="sub">Cartas tuyas que los primers nombran como clave:</p><div class="cchips">' + P.mentioned.map(function (n) { return cardLink(n, imgOf(m, n), ""); }).join("") + "</div>";
-    if (P.cats.length) h += '<p class="sub">Cómo clasifican otros jugadores tus cartas:</p><ul class="cats">' + P.cats.map(function (c) {
+    if (P.wins.length) h += L('<p class="sub">Otros jugadores marcan como cartas para ganar:</p><div class="cchips">') + P.wins.map(function (w) { return cardLink(w.name, imgOf(m, w.name), "«" + w.cat + "»"); }).join("") + "</div>";
+    if (P.mentioned.length) h += L('<p class="sub">Cartas tuyas que los primers nombran como clave:</p><div class="cchips">') + P.mentioned.map(function (n) { return cardLink(n, imgOf(m, n), ""); }).join("") + "</div>";
+    if (P.cats.length) h += L('<p class="sub">Cómo clasifican otros jugadores tus cartas:</p><ul class="cats">') + P.cats.map(function (c) {
       return "<li><b>" + esc(c.name) + "</b> " + c.cards.slice(0, 6).map(esc).join(", ") + (c.cards.length > 6 ? "…" : "") + "</li>";
     }).join("") + "</ul>";
-    if (P.common.length) h += '<p class="sub">Lo que juegan los mazos parecidos y tú no:</p><div class="cchips">' + P.common.map(function (c) { return cardLink(c.name, "", "en " + c.count + " de 4 mazos parecidos"); }).join("") + "</div>";
-    if (P.ideas.length) h += '<p class="sub">Otras cartas que los primers mencionan:</p><div class="cchips">' + P.ideas.map(function (n) { return cardLink(n, "", ""); }).join("") + "</div>";
+    if (P.common.length) h += L('<p class="sub">Lo que juegan los mazos parecidos y tú no:</p><div class="cchips">') + P.common.map(function (c) { return cardLink(c.name, "", L("en ") + c.count + L(" de 4 mazos parecidos")); }).join("") + "</div>";
+    if (P.ideas.length) h += L('<p class="sub">Otras cartas que los primers mencionan:</p><div class="cchips">') + P.ideas.map(function (n) { return cardLink(n, "", ""); }).join("") + "</div>";
     return h + "</div></li>";
   }
   function imgOf(m, name) { var x = m.cards.find(function (c) { return c.name === name; }); return x ? x.img : ""; }
 
   // ================================================================ library
   var GROUPS = [
-    { id: "lands", title: "Tierras", i: "land", kinds: D.LAND_KINDS },
+    { id: "lands", title: L("Tierras"), i: "land", kinds: D.LAND_KINDS },
     { id: "ramp", title: "Ramp", i: "ramp", kinds: D.RAMP_KINDS },
-    { id: "draw", title: "Robo y wheels", i: "draw", kinds: D.DRAW_KINDS },
-    { id: "spells", title: "Otros hechizos", i: "spell", kinds: ["spell"] }
+    { id: "draw", title: L("Robo y wheels"), i: "draw", kinds: D.DRAW_KINDS },
+    { id: "spells", title: L("Otros hechizos"), i: "spell", kinds: ["spell"] }
   ];
   function renderCards() {
     var box = $("cardGroups"), m = state.cur.model;
@@ -953,7 +954,7 @@
     if (state.cur.generic) { panel.classList.add("hidden"); return; }
     panel.classList.remove("hidden");
     var total = m.cards.reduce(function (a, x) { return a + x.qty; }, 0);
-    $("libCount").textContent = total + " cartas + comandante";
+    $("libCount").textContent = total + L(" cartas + comandante");
     var opts = Object.keys(D.KINDS).map(function (k) { return '<option value="' + k + '">' + D.KINDS[k].label + "</option>"; }).join("");
     var open = {};
     box.querySelectorAll("details[open]").forEach(function (d) { open[d.dataset.g] = true; });
@@ -969,7 +970,7 @@
       cards.forEach(function (o) {
         var x = o.x, row = el("div", "cardrow");
         row.innerHTML = '<span class="q">' + x.qty + '</span><button class="nm' + (x.kind !== x.auto ? " changed" : "") + '">' + esc(x.name) +
-          "<small>" + (D.LAND_KINDS.indexOf(x.kind) >= 0 ? "" : "MV " + x.cmc) + (x.note ? " · " + esc(x.note) : "") + "</small></button><select aria-label='Tipo de " + esc(x.name) + "'>" + opts + "</select>";
+          "<small>" + (D.LAND_KINDS.indexOf(x.kind) >= 0 ? "" : "MV " + x.cmc) + (x.note ? " · " + esc(x.note) : "") + L("</small></button><select aria-label='Tipo de ") + esc(x.name) + "'>" + opts + "</select>";
         var sel = row.querySelector("select");
         sel.value = x.kind;
         sel.addEventListener("change", function () {
@@ -1019,7 +1020,7 @@
   if (isIos && !standalone) $("installBtn").classList.remove("hidden");
   $("installBtn").addEventListener("click", function () {
     if (deferred) { deferred.prompt(); deferred.userChoice.then(function () { deferred = null; $("installBtn").classList.add("hidden"); }); }
-    else alert("Para instalar en iPhone o iPad: toca el botón Compartir de Safari y luego «Agregar a pantalla de inicio».");
+    else alert(L("Para instalar en iPhone o iPad: toca el botón Compartir de Safari y luego «Agregar a pantalla de inicio»."));
   });
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
