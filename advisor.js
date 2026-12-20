@@ -691,6 +691,8 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     var POWER_LABEL = power >= 9 ? L("Nivel cEDH") : power >= 7.5 ? L("Alto poder") : power >= 6 ? L("Mazo afinado") : power >= 4 ? L("Mazo enfocado") : L("Casual");
     var report = { bracket: br, name: BR_NAME[br], power: power, label: POWER_LABEL, why: why, verdict: brText,
       gcN: gcN, tutors: tutors, avgMv: avgMv, salt: saltMap ? Math.round(sub.salt * 10) / 10 : null, cbState: !cb ? "wait" : cb.failed ? "fail" : "ok" };
+    report.winTitles = wins.slice().sort(function (x, y) { return (y.strong ? 1 : 0) - (x.strong ? 1 : 0); }).map(function (w) { return L(w.title).toLowerCase(); });
+    report.plan = an.plan || "";
 
     // ---- bracket explorer: what it takes to be in each bracket
     var tutorList = cards.filter(function (x) { return (x.tags || []).indexOf("tutor") >= 0; });

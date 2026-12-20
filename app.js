@@ -410,7 +410,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=20");
+    var w = new Worker("worker.js?v=21");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -470,7 +470,9 @@
       if (seq !== simSeq) return;
       $("chartSweep").classList.remove("busy");
       state.sweep = { rows: res.map(function (r, i) { return { lands: jobs[i].lands, r: r }; }), current: L, games: games };
-      $("sweepStatus").textContent = games.toLocaleString(L("es-CL")) + L(" partidas por cantidad de tierras");
+      var rc = landRec(advice()), bb = bestRange(state.sweep.rows).best;
+      $("sweepStatus").textContent = games.toLocaleString(L("es-CL")) + L(" partidas por cantidad de tierras") +
+        (rc && rc !== bb ? L(". La simulación rinde más con ") + bb + L(", pero recomiendo ") + rc + L(": tu mazo necesita maná extra y fallar una tierra cuesta más que tener una de más.") : "");
       renderSweep(); renderTips();
     }, function (e) { if (seq === simSeq) $("sweepStatus").textContent = "Error: " + e.message; });
   }
@@ -622,6 +624,8 @@
     var sw = state.sweep, rows = sw.rows, box = $("chartSweep");
     if (!rows.length) { box.innerHTML = ""; return; }
     var br = bestRange(rows);
+    var rec = landRec(advice()) || br.best;
+    if (!rows.some(function (r) { return r.lands === rec; })) rec = br.best;
     var vals = rows.map(function (r) { return pace(r.r); });
     var vmin = Math.min.apply(null, vals), vmax = br.max;
     var floor = Math.max(0, Math.floor(vmin - Math.max(1, (vmax - vmin) * 0.8))), top = Math.ceil(vmax + 0.3);
@@ -637,14 +641,14 @@
     svg += '<text class="axis-title" x="' + (m.l + iw / 2) + '" y="' + (H - 2) + L('" text-anchor="middle">Tierras en el mazo</text></g>');
     rows.forEach(function (r, i) {
       var v = pace(r.r), x0 = m.l + i * bw + gap / 2, w = bw - gap, yy = y(v), h = m.t + ih - yy;
-      var isBest = r.lands === br.best, inRange = r.lands >= br.lo && r.lands <= br.hi, isCur = r.lands === sw.current;
+      var isBest = r.lands === rec, inRange = r.lands >= br.lo && r.lands <= br.hi, isCur = r.lands === sw.current;
       var fill = isBest ? "url(#sbBest)" : COL_ORIG, op = isBest ? 1 : inRange ? .9 : .4;
       var rad = Math.min(5, w / 2);
       svg += '<path class="bar" data-i="' + i + '" style="animation-delay:' + (i * 35) + 'ms" fill="' + fill + '" fill-opacity="' + op + '" d="M' + x0 + " " + (yy + h) + "V" + (yy + rad) + "Q" + x0 + " " + yy + " " + (x0 + rad) + " " + yy +
         "H" + (x0 + w - rad) + "Q" + (x0 + w) + " " + yy + " " + (x0 + w) + " " + (yy + rad) + "V" + (yy + h) + 'Z"/>';
       if (isCur) svg += '<rect x="' + (x0 - 1.5) + '" y="' + (yy - 1.5) + '" width="' + (w + 3) + '" height="' + (h + 1.5) + '" fill="none" stroke="#e6eef8" stroke-width="1.5" stroke-dasharray="4 3" rx="3"/>';
       svg += '<text x="' + (x0 + w / 2) + '" y="' + (H - m.b + 16) + '" text-anchor="middle" fill="' + (isCur ? "#e6eef8" : "#71819a") + '" font-family="Inter, sans-serif" font-size="11"' + (isCur ? ' font-weight="700"' : "") + ">" + r.lands + "</text>";
-      if (isBest) svg += '<text class="barlabel best" x="' + (x0 + w / 2) + '" y="' + (yy - 8) + L('">★ Óptimo</text>');
+      if (isBest) svg += '<text class="barlabel best" x="' + (x0 + w / 2) + '" y="' + (yy - 8) + (rec === br.best ? L('">★ Óptimo</text>') : L('">★ Recomendado</text>'));
       else if (isCur) svg += '<text class="barlabel" x="' + (x0 + w / 2) + '" y="' + (yy - 8) + L('">Actual</text>');
     });
     svg += "</svg>";
@@ -686,15 +690,15 @@
       var best = state.sweep.rows.find(function (r) { return r.lands === br.best; });
       var gain = cur && best ? (pace(best.r) - pace(cur.r)) / pace(cur.r) * 100 : 0;
       var range = br.lo === br.hi ? br.lo + L(" tierras") : L("entre ") + br.lo + L(" y ") + br.hi + L(" tierras");
-      if (adj.lands < br.lo) add("bad", "land", L("Te faltan tierras"),
-        L("Con tu curva (coste promedio ") + avg + L(") y este ramp y robo, tu mazo rinde mejor con <b>") + range + L("</b>. Subiendo a ") + br.best + L(" ganarías un <b>") + num(gain, 1) + L("%</b> de presión en mesa y tendrías maná a tiempo en el turno 4 el <b>") + pct(best.r.on_curve_by_turn[3]) + L("</b> de las veces."));
-      else if (adj.lands > br.hi) add("warn", "land", L("Te sobran tierras"),
-        L("Para tu curva (coste promedio ") + avg + L(") el punto óptimo está ") + range + L(". Cambia <b>") + (adj.lands - br.hi) + "</b> " + plural(adj.lands - br.hi, L("tierra"), L("tierras")) + L(" por hechizos: con ") + br.best + L(" ganas un <b>") + num(gain, 1) + L("%</b> de presión en mesa."));
+      var rec = landRec(an) || br.best, recRow = state.sweep.rows.find(function (r) { return r.lands === rec; }) || best;
+      var gainR = cur && recRow ? (pace(recRow.r) - pace(cur.r)) / pace(cur.r) * 100 : 0;
+      var recWhy = rec !== br.best ? (br.lo === br.hi ? L(" (la simulación rinde mejor con ") + br.best : L(" (la simulación rinde parejo ") + range) + L(", y sumo margen por la necesidad de maná de tu mazo)") : "";
+      if (adj.lands < rec - 1) add("bad", "land", L("Te faltan tierras"),
+        L("Te recomiendo <b>") + rec + L(" tierras</b>") + recWhy + L(". Hoy tienes ") + adj.lands + L(". Con ") + rec + L(" tendrías maná a tiempo en el turno 4 el <b>") + pct(recRow.r.on_curve_by_turn[3]) + L("</b> de las veces") + (gainR > 0.2 ? L(" y un <b>") + num(gainR, 1) + L("%</b> más de presión en mesa") : "") + ".");
+      else if (adj.lands > Math.max(rec + 1, br.hi)) add("warn", "land", L("Te sobran tierras"),
+        L("Te recomiendo <b>") + rec + L(" tierras</b>") + recWhy + L(". Hoy tienes ") + adj.lands + L(": cambia ") + (adj.lands - rec) + " " + plural(adj.lands - rec, L("tierra"), L("tierras")) + L(" por hechizos."));
       else add("good", "land", L("Cantidad de tierras justa"),
-        L("Con ") + adj.lands + L(" tierras estás en el rango óptimo para tu curva (") + range + L("). Una o dos tierras más o menos casi no cambian el resultado.") +
-        (an && (an.level === "high" || an.level === "max") && adj.lands < br.hi ? L(" Como tu mazo gasta mucho maná después de bajar sus cartas, te conviene el extremo alto: <b>") + br.hi + "</b>." : ""));
-      if (an && (an.level === "high" || an.level === "max") && adj.lands < br.lo)
-        tips[tips.length - 1].text += L(" Además tu mazo tiene necesidad de maná <b>") + an.levelName.toLowerCase() + L("</b>: el gráfico no cuenta el maná que gastas en habilidades, así que apunta a ") + br.hi + ".";
+        L("Con ") + adj.lands + L(" tierras estás en lo recomendado (") + rec + recWhy + L("). Una tierra más o menos casi no cambia el resultado."));
     }
 
     renderManaBase(a, s, adj, an);
@@ -924,7 +928,16 @@
     $("secSummary").classList.remove("hidden");
     var rep = state.report, mb = state.mb, s = base();
     var bTone = { 1: "#59d6a0", 2: "#6fd8ff", 3: "#b58bff", 4: "#f2b84b", 5: "#ff6b7a" };
-    var html = '<div class="sum-top">';
+    var html = "";
+    if (rep) {
+      var nm = state.cur.model.commanderCards.length ? state.cur.model.commanderCards.map(function (c) { return c.name.split(",")[0]; }).join(" + ") : state.cur.model.name;
+      var wt = rep.winTitles || [];
+      var head = "<b>" + esc(nm) + "</b>" + L(" es un ") + rep.label.toLowerCase() + L(" de bracket ") + rep.bracket + " (" + rep.name + ")" +
+        (wt.length ? L(" que gana con ") + wt.slice(0, 2).join(L(" y ")) : "") + ".";
+      if (mb) head += L(" Su base de maná saca ") + "<b>" + mb.grade.letter + "</b>" + (mb.grade.score >= 80 ? L(": está muy bien.") : mb.grade.score >= 62 ? L(": está bien, con detalles por pulir.") : L(": es lo primero que conviene arreglar."));
+      html += '<p class="sum-head">' + head + "</p>";
+    }
+    html += '<div class="sum-top">';
     html += rep ? '<div class="sum-pw" style="--tone:' + bTone[rep.bracket] + '"><span class="k">' + L("Poder") + "</span><b>" + num(rep.power, 1) + "</b><span>" + rep.label + "</span></div>" +
       '<div class="sum-br"><span class="k">' + L("Bracket") + '</span><div class="brbar mini">' + [1, 2, 3, 4, 5].map(function (b) {
         return '<i class="' + (b === rep.bracket ? "here" : "") + '" style="--tone:' + bTone[b] + '">' + b + "</i>";
@@ -949,9 +962,9 @@
       html += warns.length ? '<div class="sum-warn">' + warns.map(function (w) { return "<p>⚠ " + w + "</p>"; }).join("") + "</div>"
         : '<p class="sum-ok">✓ ' + L("Mazo legal en Commander: 100 cartas, sin prohibidas y todo en los colores de tu comandante.") + "</p>";
     }
-    // the most important things to fix, from both oracles
-    var all = (state.tipsMana || []).concat(state.tipsDeck || []);
-    var fix = all.filter(function (t) { return t.level === "bad"; }).concat(all.filter(function (t) { return t.level === "warn"; })).slice(0, 4);
+    // the most important things to fix, from both oracles (problems, not suggestion lists)
+    var all = (state.tipsMana || []).concat(state.tipsDeck || []).filter(function (t) { return !t.swaps && !t.pin; });
+    var fix = all.filter(function (t) { return t.level === "bad"; }).concat(all.filter(function (t) { return t.level === "warn"; })).slice(0, 3);
     if (fix.length) html += '<p class="sub">' + L("Lo primero que mejoraría") + '</p><ol class="sum-fix">' + fix.map(function (t) {
       return '<li style="--tone:' + LEVEL[t.level].tone + '"><b>' + esc(t.title) + "</b><span>" + firstSentence(t.text) + "</span></li>";
     }).join("") + "</ol>";
@@ -1427,7 +1440,7 @@
   }
   var pdfLibs = null;
   function loadPdfLibs() {
-    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=20"), loadScript("vendor/jspdf.umd.min.js?v=20")])
+    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=21"), loadScript("vendor/jspdf.umd.min.js?v=21")])
       .catch(function (e) { pdfLibs = null; throw e; });
     return pdfLibs;
   }

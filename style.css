@@ -872,3 +872,5 @@ html.exporting .sum-top > div, html.exporting .mb-grade, html.exporting .pw-num,
 #power .cres { display: block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #8fe3ff; margin-bottom: 4px; }
 #power .cvar { margin: 4px 0; }
 #power .cvar .mk { margin-top: 0; }
+.sum-head { margin: 0 0 12px; font-size: 16px; line-height: 1.5; color: #e6eef8; }
+.sum-head b { color: #8fe3ff; }
