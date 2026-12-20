@@ -9,6 +9,13 @@
   var REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   var state = { decks: loadDecks(), cur: null, results: null, sweep: null };
+  // Address of the app's go-between for primers (Cloudflare Worker).
+  var DEFAULT_PROXY = "";
+  (function () {
+    var q = new URLSearchParams(location.search).get("proxy");
+    if (q && /^https:\/\/[\w.-]+(\/[\w./-]*)?$/.test(q)) try { localStorage.setItem("grimorio.proxy", q.replace(/\/+$/, "")); } catch (e) { /* ignore */ }
+  })();
+  function proxyUrl() { try { return localStorage.getItem("grimorio.proxy") || DEFAULT_PROXY; } catch (e) { return DEFAULT_PROXY; } }
 
   // ================================================================ storage
   function loadDecks() {
@@ -94,7 +101,8 @@
       var url = $("deckLink").value.trim();
       if (!D.moxfieldId(url)) { setStatus("Pega un link como https://moxfield.com/decks/…", true); btn.disabled = false; return; }
       setStatus("Consultando a Moxfield…");
-      p = D.fetchMoxfield(url).then(function (r) { return importText(r.text, name || r.name); }, function () {
+      var px = proxyUrl();
+      p = D.fetchMoxfield(url, px ? function (u) { return fetch(px + "/moxfield/deck/" + D.moxfieldId(url)); } : null).then(function (r) { return importText(r.text, name || r.name); }, function () {
         setTab("text");
         throw new Error("Moxfield no dejó leer el mazo desde aquí. Copia la lista en Moxfield (Más → Exportar → Copiar texto plano) y pégala en esta pestaña.");
       });
@@ -342,7 +350,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=6");
+    var w = new Worker("worker.js?v=7");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -860,9 +868,10 @@
       return;
     }
     var tips = A.deckAdvice(m, an, got.edh, got.pool);
+    var prim = primerBlock(m);
     var img = {};
     m.cards.forEach(function (x) { img[x.name] = x.img; });
-    var html = got.failed ? '<li style="--tone:#a9b8cc;--d:0"><span class="tic">' + icon("info") + '</span><div><span class="tt">Sin datos de EDHREC</span><p>No pude consultar EDHREC (¿sin conexión?). Te muestro solo lo que sale de tu lista.</p></div></li>' : "";
+    var html = prim + (got.failed ? '<li style="--tone:#a9b8cc;--d:0"><span class="tic">' + icon("info") + '</span><div><span class="tt">Sin datos de EDHREC</span><p>No pude consultar EDHREC (¿sin conexión?). Te muestro solo lo que sale de tu lista.</p></div></li>' : "");
     html += tips.map(function (t, i) {
       var L = LEVEL[t.level];
       var extra = "";
@@ -874,6 +883,13 @@
         '<span class="tag">' + L.tag + "</span></span><p>" + t.text + "</p>" + extra + "</div></li>";
     }).join("");
     ul.innerHTML = html;
+    var pc = $("proxyConnect");
+    if (pc) pc.addEventListener("click", function () {
+      var v = ($("proxyInput").value || "").trim().replace(/\/+$/, "");
+      if (!/^https:\/\/[\w.-]+(\/[\w./-]*)?$/.test(v)) { $("proxyInput").focus(); return; }
+      try { localStorage.setItem("grimorio.proxy", v); } catch (e) { /* ignore */ }
+      renderDeckAdvice(advice());
+    });
     ul.querySelectorAll(".cchip").forEach(function (b) {
       b.addEventListener("click", function () {
         if (b.dataset.img) peek(b.dataset.img);
@@ -881,6 +897,48 @@
       });
     });
   }
+
+
+  // ================================================================ primers (Archidekt via the go-between)
+  var PR_TTL = 3 * 24 * 3600 * 1000, prMem = {}, prBusy = {};
+  function primerBlock(m) {
+    var c = (m.commanderCards || [])[0];
+    if (!c) return "";
+    var px = proxyUrl();
+    var head = '<li class="primer" style="--tone:#6fd8ff;--d:0"><span class="tic">' + icon("book") + '</span><div><span class="tt">Primers y mazos parecidos<span class="tag">Dato</span></span>';
+    if (!px) return head + '<p>Para leer primers de Archidekt la app necesita su intermediario. Pega aquí su dirección (termina en <i>workers.dev</i>):</p>' +
+      '<div class="pxrow"><input id="proxyInput" type="url" inputmode="url" placeholder="https://grimorio-primers.….workers.dev"><button class="btn ghost" id="proxyConnect">Conectar</button></div></div></li>';
+    var key = c.name, got = prMem[key];
+    if (!got) try { var o = JSON.parse(localStorage.getItem("grimorio.pr1." + key)); if (o && Date.now() - o.at < PR_TTL) got = prMem[key] = o; } catch (e) { /* ignore */ }
+    if (!got) {
+      if (!prBusy[key]) {
+        prBusy[key] = true;
+        A.fetchPrimers(px, c.name).then(function (d) {
+          prMem[key] = d;
+          try { localStorage.setItem("grimorio.pr1." + key, JSON.stringify(d)); } catch (e) { /* full */ }
+        }, function (e) { prMem[key] = { at: Date.now(), decks: [], error: e.message }; })
+          .then(function () { prBusy[key] = false; if (state.cur && state.cur.model === m) renderDeckAdvice(advice()); });
+      }
+      return head + '<p class="loadingp">Leyendo primers y mazos de ' + esc(c.name.split(",")[0]) + ' en Archidekt…</p></div></li>';
+    }
+    if (got.error) return head + "<p>No pude leer Archidekt (" + esc(got.error) + "). Revisa que la dirección del intermediario esté bien.</p></div></li>";
+    var P = A.primerInsights(m, got);
+    if (!P) return head + "<p>No encontré mazos públicos de tu comandante en Archidekt.</p></div></li>";
+    var h = head + "<p>Leí <b>" + P.decksRead + "</b> mazos públicos de tu comandante en Archidekt y los comparé con tu lista.</p>";
+    if (P.plan) h += '<div class="quote"><span class="rd-k">Plan según el primer de <a href="' + esc(P.plan.url) + '" target="_blank" rel="noopener">' + esc(P.plan.deck) + "</a> (" + Math.round(P.plan.overlap * 100) + '% de cartas en común, en inglés)</span><p>' + esc(P.plan.text) + "</p></div>";
+    h += '<div class="simlist">' + P.similar.map(function (d) {
+      return '<a href="' + esc(d.url) + '" target="_blank" rel="noopener"><b>' + esc(d.name) + "</b><span>" + d.shared + " cartas en común · " + Math.round(d.overlap * 100) + "% · " + d.views.toLocaleString("es-CL") + " visitas" + (d.primer ? " · con primer" : "") + "</span></a>";
+    }).join("") + "</div>";
+    if (P.wins.length) h += '<p class="sub">Otros jugadores marcan como cartas para ganar:</p><div class="cchips">' + P.wins.map(function (w) { return cardLink(w.name, imgOf(m, w.name), "«" + w.cat + "»"); }).join("") + "</div>";
+    if (P.mentioned.length) h += '<p class="sub">Cartas tuyas que los primers nombran como clave:</p><div class="cchips">' + P.mentioned.map(function (n) { return cardLink(n, imgOf(m, n), ""); }).join("") + "</div>";
+    if (P.cats.length) h += '<p class="sub">Cómo clasifican otros jugadores tus cartas:</p><ul class="cats">' + P.cats.map(function (c) {
+      return "<li><b>" + esc(c.name) + "</b> " + c.cards.slice(0, 6).map(esc).join(", ") + (c.cards.length > 6 ? "…" : "") + "</li>";
+    }).join("") + "</ul>";
+    if (P.common.length) h += '<p class="sub">Lo que juegan los mazos parecidos y tú no:</p><div class="cchips">' + P.common.map(function (c) { return cardLink(c.name, "", "en " + c.count + " de 4 mazos parecidos"); }).join("") + "</div>";
+    if (P.ideas.length) h += '<p class="sub">Otras cartas que los primers mencionan:</p><div class="cchips">' + P.ideas.map(function (n) { return cardLink(n, "", ""); }).join("") + "</div>";
+    return h + "</div></li>";
+  }
+  function imgOf(m, name) { var x = m.cards.find(function (c) { return c.name === name; }); return x ? x.img : ""; }
 
   // ================================================================ library
   var GROUPS = [

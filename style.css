@@ -638,3 +638,21 @@ table.data th { color: var(--ink-2); font-weight: 600; letter-spacing: .04em; }
 .cchip b { font-size: 13px; font-weight: 600; line-height: 1.25; }
 .cchip span { font-size: 11px; color: var(--ink-3); }
 @media (min-width: 720px) { .tgts { grid-template-columns: repeat(4, minmax(0, 1fr)); } .sugg ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tips li.primer > div { min-width: 0; flex: 1; }
+.pxrow { display: flex; gap: 8px; margin-top: 8px; }
+.pxrow input { flex: 1; font-size: 14px; }
+.pxrow .btn { width: auto; margin: 0; min-height: 44px; padding: 0 16px; }
+.quote { margin: 10px 0; padding: 10px 12px; border-left: 2px solid var(--cyan); background: rgba(111, 216, 255, .06); }
+.quote a { color: var(--cyan-hi); }
+.quote p { margin: 6px 0 0; font-style: italic; color: var(--ink); }
+.simlist { display: grid; gap: 6px; margin: 10px 0; }
+.simlist a { display: flex; flex-direction: column; padding: 8px 10px; border: 1px solid var(--line); background: rgba(3, 8, 18, .45); text-decoration: none; color: var(--ink); }
+.simlist a:hover { border-color: var(--cyan); }
+.simlist b { font-size: 14px; }
+.simlist span { font-size: 12px; color: var(--ink-3); }
+.tips p.sub { margin: 12px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.cats { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.cats b { color: var(--cyan-hi); font-weight: 600; margin-right: 4px; }
+.loadingp::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 10px; transform: rotate(45deg); border: 1.5px solid var(--cyan); animation: dspin 1s var(--ease) infinite; }
+.tips .cats li { display: block; padding: 0; border: 0; background: none; animation: none; }
+.quote .rd-k { letter-spacing: .04em; text-transform: none; font-size: 12px; color: var(--ink-3); font-weight: 600; }

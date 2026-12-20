@@ -577,3 +577,127 @@
   A.deckAdvice = deckAdvice;
   A.edhUrl = edhUrl;
 })(typeof self !== "undefined" ? self : this);
+
+/* ---------------------------------------------------------------- primers
+ * Public decks and primers from Archidekt, read through the app's own small
+ * go-between (a Cloudflare Worker, see proxy/worker.js). The primer text and
+ * the categories other players give their cards say what a deck is for. */
+(function (root) {
+  "use strict";
+  var A = root.Advisor || (typeof module !== "undefined" && module.exports);
+  var BASICS = /^(?:snow-covered )?(?:plains|island|swamp|mountain|forest|wastes)$/i;
+  var GENERIC_CATS = /^(?:land|lands|creature|creatures|artifact|artifacts|enchantment|enchantments|instant|instants|sorcery|sorceries|planeswalker|planeswalkers|battle|commander|sideboard|maybeboard|considering|mana base|basic lands?|nonbasic lands?|utility lands?)$/i;
+  var WIN_CATS = /win|threat|finish|payoff|kill|combo|closer|big|bomb|beater|stomp|they com|pressure|victory|alt win/i;
+
+  function fetchPrimers(proxy, commander, fetchFn) {
+    var f = fetchFn || (typeof fetch !== "undefined" ? fetch.bind(root) : null);
+    var base = proxy.replace(/\/+$/, "");
+    function get(path) {
+      return f(base + path, { headers: { Accept: "application/json" } }).then(function (r) {
+        if (!r.ok) throw new Error("intermediario " + r.status); return r.json();
+      });
+    }
+    var name = commander.split(" // ")[0];
+    return get("/archidekt/search?commander=" + encodeURIComponent(name)).then(function (s) {
+      var list = (s.decks || []).filter(function (d) { return !d.size || d.size >= 90; });
+      var pick = list.filter(function (d) { return d.hasPrimer; }).slice(0, 4);
+      list.forEach(function (d) { if (pick.length < 9 && pick.indexOf(d) < 0) pick.push(d); });
+      var out = [];
+      return pick.reduce(function (p, d) {
+        return p.then(function () { return get("/archidekt/deck/" + d.id).then(function (x) { x.hasPrimer = d.hasPrimer; out.push(x); }, function () { /* skip */ }); });
+      }, Promise.resolve()).then(function () { return { at: Date.now(), decks: out, total: (s.decks || []).length }; });
+    });
+  }
+
+  function firstSentences(t, n) {
+    var clean = String(t || "").replace(/\s+/g, " ").replace(/https?:\/\/\S+/g, "").trim();
+    var parts = clean.match(/[^.!?]+[.!?]+/g) || [clean];
+    var out = "";
+    for (var i = 0; i < parts.length && out.length < n; i++) {
+      var s = parts[i].trim();
+      if (s.length < 25) continue;
+      out += (out ? " " : "") + s;
+    }
+    return out.length > n + 80 ? out.slice(0, n) + "…" : out;
+  }
+
+  /* model: the user's deck; data: fetchPrimers result. */
+  function primerInsights(model, data) {
+    if (!data || !data.decks || !data.decks.length) return null;
+    var LANDK = ["land", "tapland", "fetch"];
+    var mine = {}, mineN = 0, cmd = {};
+    (model.commanderCards || []).forEach(function (c) { cmd[c.name.toLowerCase()] = 1; });
+    model.cards.forEach(function (x) {
+      if (LANDK.indexOf(x.kind) >= 0) return;
+      mine[x.name.toLowerCase()] = x.name; mineN++;
+    });
+    var decks = data.decks.map(function (d) {
+      var set = {}, n = 0, hit = 0, cats = {};
+      (d.cards || []).forEach(function (c) {
+        var k = c.n.toLowerCase();
+        if (BASICS.test(c.n) || cmd[k]) return;
+        var isLand = (c.c || []).some(function (x) { return /^lands?$/i.test(x); });
+        set[k] = { name: c.n, land: isLand, cats: c.c || [] };
+        if (!isLand) { n++; if (mine[k]) hit++; }
+      });
+      return { d: d, set: set, overlap: mineN ? hit / mineN : 0, shared: hit, size: n };
+    }).sort(function (a, b) { return b.overlap - a.overlap; });
+
+    var similar = decks.slice(0, 5);
+    // Categories other players give to the user's cards.
+    var catCards = {}, winCards = {};
+    similar.forEach(function (s) {
+      Object.keys(s.set).forEach(function (k) {
+        if (!mine[k]) return;
+        s.set[k].cats.forEach(function (cat) {
+          if (GENERIC_CATS.test(cat)) return;
+          (catCards[cat] = catCards[cat] || {})[mine[k]] = 1;
+          if (WIN_CATS.test(cat)) winCards[mine[k]] = cat;
+        });
+      });
+    });
+    var cats = Object.keys(catCards).map(function (c) { return { name: c, cards: Object.keys(catCards[c]) }; })
+      .filter(function (c) { return c.cards.length >= 2; })
+      .sort(function (a, b) { return b.cards.length - a.cards.length; }).slice(0, 5);
+
+    // Cards the primers talk about.
+    var mentioned = {}, ideas = {};
+    var primerDecks = decks.filter(function (s) { return s.d.primer && s.d.primer.length > 80; });
+    primerDecks.forEach(function (s) {
+      var text = s.d.primer.toLowerCase();
+      Object.keys(s.set).forEach(function (k) {
+        if (k.length < 4 || text.indexOf(k.split(" // ")[0]) < 0) return;
+        if (mine[k]) mentioned[mine[k]] = (mentioned[mine[k]] || 0) + 1;
+        else if (!s.set[k].land) ideas[s.set[k].name] = (ideas[s.set[k].name] || 0) + 1;
+      });
+    });
+    // What the most similar decks play that the user doesn't.
+    var common = {};
+    similar.slice(0, 4).forEach(function (s) {
+      if (s.overlap < 0.12) return;
+      Object.keys(s.set).forEach(function (k) {
+        if (mine[k] || s.set[k].land) return;
+        common[s.set[k].name] = (common[s.set[k].name] || 0) + 1;
+      });
+    });
+    var commonList = Object.keys(common).filter(function (n) { return common[n] >= 2; })
+      .sort(function (a, b) { return common[b] - common[a]; }).slice(0, 8);
+
+    var best = primerDecks.slice().sort(function (a, b) { return b.overlap - a.overlap; })[0];
+    return {
+      similar: similar.slice(0, 3).map(function (s) {
+        return { name: s.d.name, url: s.d.url, views: s.d.views, overlap: s.overlap, shared: s.shared, primer: !!(s.d.primer && s.d.primer.length > 80) };
+      }),
+      plan: best ? { deck: best.d.name, url: best.d.url, overlap: best.overlap, text: firstSentences(best.d.primer, 420) } : null,
+      cats: cats,
+      wins: Object.keys(winCards).map(function (n) { return { name: n, cat: winCards[n] }; }),
+      mentioned: Object.keys(mentioned).sort(function (a, b) { return mentioned[b] - mentioned[a]; }).slice(0, 8),
+      ideas: Object.keys(ideas).sort(function (a, b) { return ideas[b] - ideas[a]; }).slice(0, 6),
+      common: commonList.map(function (n) { return { name: n, count: common[n] }; }),
+      decksRead: data.decks.length
+    };
+  }
+
+  A.fetchPrimers = fetchPrimers;
+  A.primerInsights = primerInsights;
+})(typeof self !== "undefined" ? self : this);
