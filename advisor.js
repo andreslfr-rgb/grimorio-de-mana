@@ -1051,7 +1051,11 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       return { d: d, set: set, overlap: mineN ? hit / mineN : 0, shared: hit, size: n };
     }).sort(function (a, b) { return b.overlap - a.overlap; });
 
-    var similar = decks.slice(0, 5);
+    // Decks that share almost nothing with the list (a search that matched
+    // another commander, a very different build) don't speak for it.
+    var MIN_OVERLAP = 0.12;
+    var related = decks.filter(function (s) { return s.overlap >= MIN_OVERLAP; });
+    var similar = related.slice(0, 5);
     // Categories other players give to the user's cards.
     var catCards = {}, winCards = {}, catNames = {};
     similar.forEach(function (s) {
@@ -1079,7 +1083,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
 
     // Cards the primers talk about.
     var mentioned = {}, ideas = {};
-    var primerDecks = decks.filter(function (s) { return s.d.primer && s.d.primer.length > 80; });
+    var primerDecks = related.filter(function (s) { return s.d.primer && s.d.primer.length > 80; });
     primerDecks.forEach(function (s) {
       var text = s.d.primer.toLowerCase();
       Object.keys(s.set).forEach(function (k) {
@@ -1091,7 +1095,6 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     // What the most similar decks play that the user doesn't.
     var common = {};
     similar.slice(0, 4).forEach(function (s) {
-      if (s.overlap < 0.12) return;
       Object.keys(s.set).forEach(function (k) {
         if (mine[k] || s.set[k].land) return;
         common[s.set[k].name] = (common[s.set[k].name] || 0) + 1;
@@ -1102,7 +1105,8 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
 
     var best = primerDecks.slice().sort(function (a, b) { return b.overlap - a.overlap; })[0];
     return {
-      similar: similar.slice(0, 3).map(function (s) {
+      unrelated: !related.length,
+      similar: (similar.length ? similar : decks).slice(0, 3).map(function (s) {
         return { name: s.d.name, url: s.d.url, views: s.d.views, overlap: s.overlap, shared: s.shared, primer: !!(s.d.primer && s.d.primer.length > 80) };
       }),
       plan: best ? { deck: best.d.name, url: best.d.url, overlap: best.overlap, text: firstSentences(best.d.primer, 420) } : null,

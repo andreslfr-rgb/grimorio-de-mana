@@ -410,7 +410,7 @@
   var workers = {};
   function post(slot, jobs) {
     if (workers[slot]) workers[slot].terminate();
-    var w = new Worker("worker.js?v=24");
+    var w = new Worker("worker.js?v=25");
     workers[slot] = w;
     var p = new Promise(function (resolve, reject) {
       w.onmessage = function (e) {
@@ -809,14 +809,16 @@
     var castAvg = rates.length ? rates.reduce(function (z, x) { return z + x.p; }, 0) / rates.length : 1;
     var simRec = landRec(an), kl = MCk.karstenLands(s.avg || 0, s);
     var landGap = simRec ? Math.abs(adj.lands - simRec) : 0;
-    var g = MCk.grade({ missing: missing, cast: castAvg, tip: tip, landGap: landGap, mull: a.mull_any || 0 });
+    var rampShort = an && an.ramp ? Math.max(0, an.ramp.target - (adj.ramp + Math.round(an.ramp.hiddenN * 0.5))) : 0;
+    var g = MCk.grade({ missing: missing, cast: castAvg, tip: tip, landGap: landGap, mull: a.mull_any || 0, rampShort: rampShort });
     state.mb = { grade: g, tip: tip, cast: castAvg, missing: missing };
     var DED = {
       missing: function (d) { return L("faltan ") + d.n + L(" fuentes de color"); },
       cast: function (d) { return L("lanzas a tiempo el ") + pct(d.n, 1) + L(" de tus cartas"); },
       tip: function (d) { return d.n ? L("el maná deja de ser problema recién en el turno ") + d.n : L("el maná nunca llega al 80% a tiempo"); },
       lands: function (d) { return L("estás a ") + d.n + L(" tierras de lo ideal"); },
-      mull: function (d) { return L("mulligan en el ") + pct(d.n) + L(" de las partidas"); }
+      mull: function (d) { return L("mulligan en el ") + pct(d.n) + L(" de las partidas"); },
+      ramp: function (d) { return L("te faltan ") + d.n + " " + plural(d.n, L("pieza de ramp"), L("piezas de ramp")); }
     };
     var gTone = g.score >= 80 ? "#59d6a0" : g.score >= 62 ? "#6fd8ff" : g.score >= 48 ? "#f2b84b" : "#ff6b7a";
     var html = '<div class="mb-grade" style="--tone:' + gTone + '"><div class="mb-letter">' + g.letter + "</div><div><b>" + L("Nota de tu base de maná: ") + g.score + "/100</b>" +
@@ -825,7 +827,7 @@
     var ol = a.open_lands || [], avgL = 0, two = 0;
     ol.forEach(function (p, i) { avgL += p * i; if (i >= 2) two += p; });
     html += '<div class="mb-facts">' +
-      '<div><span class="k">' + L("Punto de quiebre") + "</span><b>" + (tip ? L("Turno ") + tip : "—") + "</b><span>" + (tip ? L("desde ahí tienes el maná para tu curva en el ") + pct(sup[tip - 1]) + L(" de las partidas o más") : L("nunca llegas al 80% de partidas con maná a tiempo")) + "</span></div>" +
+      '<div><span class="k">' + L("Punto de quiebre") + "</span><b>" + (tip ? L("Turno ") + tip : "—") + "</b><span>" + (tip ? L("desde ahí tienes el maná para tu curva en al menos el ") + pct(Math.min.apply(null, sup.slice(tip - 1, 8))) + L(" de las partidas") : L("nunca llegas al 80% de partidas con maná a tiempo")) + "</span></div>" +
       '<div><span class="k">' + L("Llegas a 3 de maná") + "</span><b>" + ["0.5", "0.8", "0.95"].map(function (p) { var f = firstAt(+p); return f ? "T" + f : "—"; }).join(" · ") + "</b><span>" + L("en el 50%, 80% y 95% de las partidas") + "</span></div>" +
       '<div><span class="k">' + L("Mano inicial") + "</span><b>" + num(avgL, 2) + L(" tierras") + "</b><span>" + pct(two) + L(" de las manos con 2 o más · mulligan en el ") + pct(a.mull_any || 0) + "</span></div></div>";
     // on-curve by turn + opening hand histogram
@@ -1358,6 +1360,7 @@
     var P = A.primerInsights(m, got);
     if (!P) return head + L("<p>No encontré mazos públicos de tu comandante en Moxfield ni en Archidekt.</p></div></li>");
     var h = head + L("<p>Leí <b>") + P.decksRead + L("</b> mazos públicos de tu comandante en Moxfield y Archidekt y los comparé con tu lista.</p>");
+    if (P.unrelated) h += L("<p>Ninguno se parece a tu lista (comparten menos del 12% de las cartas), así que no saco conclusiones de ellos. Te dejo los más cercanos por si quieres mirarlos.</p>");
     if (P.plan) h += L('<div class="quote"><span class="rd-k">Plan según el primer de <a href="') + esc(P.plan.url) + '" target="_blank" rel="noopener">' + esc(P.plan.deck) + "</a> (" + Math.round(P.plan.overlap * 100) + L('% de cartas en común, en inglés)</span><p>') + esc(P.plan.text) + "</p></div>";
     h += '<div class="simlist">' + P.similar.map(function (d) {
       return '<a href="' + esc(d.url) + '" target="_blank" rel="noopener"><b>' + esc(d.name) + "</b><span>" + d.shared + L(" cartas en común · ") + Math.round(d.overlap * 100) + "% · " + d.views.toLocaleString(L("es-CL")) + L(" visitas") + (d.primer ? L(" · con primer") : "") + "</span></a>";
@@ -1591,7 +1594,7 @@
   }
   var pdfLibs = null;
   function loadPdfLibs() {
-    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=24"), loadScript("vendor/jspdf.umd.min.js?v=24")])
+    if (!pdfLibs) pdfLibs = Promise.all([loadScript("vendor/html-to-image.js?v=25"), loadScript("vendor/jspdf.umd.min.js?v=25")])
       .catch(function (e) { pdfLibs = null; throw e; });
     return pdfLibs;
   }

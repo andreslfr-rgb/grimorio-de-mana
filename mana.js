@@ -180,6 +180,7 @@
     if (o.tip == null || o.tip >= 3) ded.push({ k: "tip", n: o.tip, pts: o.tip == null ? 15 : o.tip >= 5 ? 15 : o.tip === 4 ? 10 : 6 });
     if (o.landGap >= 3) ded.push({ k: "lands", n: o.landGap, pts: Math.min(10, 2 * o.landGap) });
     if (o.mull > 0.35) ded.push({ k: "mull", n: o.mull, pts: 5 });
+    if (o.rampShort >= 2) ded.push({ k: "ramp", n: o.rampShort, pts: Math.min(15, 3 * o.rampShort) });
     var score = Math.max(0, 100 - ded.reduce(function (a, d) { return a + d.pts; }, 0));
     var letter = score >= 92 ? "A+" : score >= 86 ? "A" : score >= 80 ? "A-" : score >= 75 ? "B+" : score >= 69 ? "B" : score >= 62 ? "B-" : score >= 55 ? "C+" : score >= 48 ? "C" : score >= 40 ? "C-" : "D";
     return { score: score, letter: letter, ded: ded };

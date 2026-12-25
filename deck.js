@@ -35,6 +35,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
 
   function cleanName(s) {
     return s
+      .replace(/\s+\^[^^]*\^\s*$/, "")              // ^Have,#color^ (Moxfield highlights)
       .replace(/\s+\*[A-Z]+\*\s*$/g, "")           // *F* *E* foil markers
       .replace(/\s+#\S.*$/, "")                     // #tags (Archidekt)
       .replace(/\s+\[[^\]]*\]\s*$/, "")             // [Category] (Archidekt / ManaBox)
@@ -43,10 +44,48 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       .trim();
   }
 
+  /* A CSV export (ManaBox, Moxfield, Archidekt, Deckbox): one row per card
+   * with a header naming the columns. Returns null when it isn't one. */
+  function csvRow(line) {
+    var out = [], cur = "", q = false;
+    for (var i = 0; i < line.length; i++) {
+      var ch = line[i];
+      if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === "," || ch === ";" || ch === "\t") { out.push(cur.trim()); cur = ""; }
+      else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  }
+  function parseCsv(lines) {
+    var head = csvRow(lines[0]).map(function (h) { return h.toLowerCase(); });
+    function col(re) { for (var i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; }
+    var cName = col(/^(card )?name$/), cQty = col(/^(quantity|count|qty|amount)$/);
+    if (cName < 0 || cQty < 0) return null;
+    var cSet = col(/^(set( code)?|edition( code)?)$/), cNum = col(/^(collector( number|_number)?|card number|number)$/);
+    var cBoard = col(/^(board|section|category|categories)$/);
+    var entries = [];
+    lines.slice(1).forEach(function (raw) {
+      if (!raw.trim()) return;
+      var r = csvRow(raw), name = (r[cName] || "").trim();
+      if (!name) return;
+      var board = cBoard >= 0 ? (r[cBoard] || "").toLowerCase() : "";
+      if (/side|maybe|consider|token/.test(board)) return;
+      var e = { name: name, qty: parseInt(r[cQty], 10) || 1, commander: /comm|coman/.test(board) };
+      if (cSet >= 0 && /^[a-z0-9]{2,6}$/i.test(r[cSet] || "") && cNum >= 0 && r[cNum]) { e.set = r[cSet].toLowerCase(); e.num = r[cNum]; }
+      entries.push(e);
+    });
+    return entries;
+  }
+
   /* Returns { entries: [{name, qty, commander}], errors: [line] } */
   function parseList(text) {
     var entries = [], errors = [], section = "deck", sawCommanderHeader = false;
     var lines = String(text || "").replace(/\r/g, "").split("\n");
+    var first = lines.filter(function (x) { return x.trim(); });
+    var csv = first.length > 1 && /[,;\t]/.test(first[0]) && /name/i.test(first[0]) ? parseCsv(first) : null;
+    if (csv) return mergeEntries(csv, [], csv.some(function (e) { return e.commander; }));
     lines.forEach(function (raw) {
       var line = raw.trim();
       if (!line) return;
@@ -73,7 +112,10 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
       if (pr) { e.set = pr[1].toLowerCase(); e.num = pr[2]; }
       entries.push(e);
     });
-    // Merge duplicates (basic lands listed twice, etc.).
+    return mergeEntries(entries, errors, sawCommanderHeader);
+  }
+  // Merge duplicates (basic lands listed twice, etc.).
+  function mergeEntries(entries, errors, sawCommanderHeader) {
     var byName = {}, merged = [];
     entries.forEach(function (e) {
       var k = e.name.toLowerCase() + (e.commander ? "|c" : "");
@@ -127,6 +169,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
 
   function frontName(n) { return n.split(/\s*\/\/?\s*/)[0].trim(); }
 
+  var NOT_GAME = /^(front_card|art_series|token|double_faced_token|emblem|vanguard|scheme|planar)$/;
   function lookup(names, fetchFn, onProgress, hints) {
     fetchFn = fetchFn || fetch;
     var want = [], seen = {};
@@ -148,6 +191,9 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
         return r.json();
       }).then(function (d) {
         (d.data || []).forEach(function (c) {
+          // Scryfall can answer a split card's front name ("Armed") with a
+          // non-game card of that name (art cards, memorabilia): skip those.
+          if (NOT_GAME.test(c.layout || "") || c.set_type === "memorabilia") return;
           cache[c.name.toLowerCase()] = c;
           cache[frontName(c.name).toLowerCase()] = c;
           (c.card_faces || []).forEach(function (f) { cache[f.name.toLowerCase()] = c; });
@@ -180,6 +226,20 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
           });
         });
       }).catch(function () { /* keep the names as not found */ });
+    }).then(function () {
+      // Still missing (often split or double-faced cards): ask by exact name.
+      var miss = names.filter(function (n) { return !cache[n.toLowerCase()] && !cache[frontName(n).toLowerCase()]; }).slice(0, 12);
+      return miss.reduce(function (q, n) {
+        return q.then(function () {
+          return fetchFn("https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(n), { headers: { "Accept": "application/json" } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (c) {
+              if (!c || !c.name || NOT_GAME.test(c.layout || "")) return;
+              cache[n.toLowerCase()] = c; cache[c.name.toLowerCase()] = c;
+            }, function () { /* offline */ })
+            .then(function () { return new Promise(function (r) { setTimeout(r, 110); }); });
+        });
+      }, Promise.resolve());
     }).then(function () {
       var out = {};
       names.forEach(function (n) {
@@ -368,7 +428,7 @@ var L = (typeof self !== "undefined" && self.L) || (function () { var f = functi
     }
     return false;
   }
-  var TAG_VERSION = 7;
+  var TAG_VERSION = 8;
   function price(c) {
     var p = c.prices || {}, v = parseFloat(p.usd || p.usd_foil || p.usd_etched || "");
     return isNaN(v) ? null : v;
